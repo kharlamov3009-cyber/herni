@@ -1,0 +1,518 @@
+/*
+  ЧЕРНЫЙ СОБЛАЗН — MOBILE FIRST OVERRIDES
+  Дополнительная телефонная адаптация для экранов 320–767 px.
+  Подключается после встроенных стилей index.html.
+*/
+
+:root {
+  --mobile-gutter: 14px;
+  --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 767px) {
+  html {
+    width: 100%;
+    min-width: 320px;
+    overflow-x: clip;
+    scroll-padding-top: 76px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    width: 100%;
+    min-width: 320px;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    -webkit-tap-highlight-color: transparent;
+    padding-bottom: calc(78px + var(--mobile-safe-bottom));
+  }
+
+  img, video, canvas, svg, iframe {
+    max-width: 100%;
+  }
+
+  button, input, select, textarea, a {
+    touch-action: manipulation;
+  }
+
+  button, .btn, .ks-btn, .ks-user-tab, .ks-admin-tab, .ks-vld-tab,
+  .ks-role-link, .ks-chat-tool, .ks-chat-send, .ks-back-home {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  /* Верхняя панель и мобильная навигация */
+  .garland { height: 17px; overflow: hidden; }
+  .garland::before { top: -21px; }
+  .bulbs { inset-inline: 1%; }
+  .bulbs i { width: 6px; height: 9px; }
+
+  .site-header {
+    top: 0;
+    z-index: 90;
+    background: rgba(9, 6, 7, .94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .header-inner {
+    min-height: 62px;
+    gap: 8px;
+    padding: 8px var(--mobile-gutter);
+  }
+
+  .brand { min-width: 0; flex: 1 1 auto; gap: 9px; }
+  .brand-mark { width: 38px; height: 38px; flex-basis: 38px; border-radius: 12px; font-size: 21px; }
+  .brand-name { font-size: 11px; letter-spacing: -.3px; }
+  .brand-sub { margin-top: 2px; font-size: 7px; letter-spacing: 1.15px; }
+  .header-right { flex: 0 0 auto; gap: 7px; }
+  .header-cta { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 8px 10px; border-radius: 11px; font-size: 10px; }
+  .menu-toggle { width: 42px; height: 42px; min-width: 42px; border-radius: 12px; font-size: 20px; }
+
+  .mobile-menu {
+    max-height: min(68dvh, 560px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--mobile-gutter) 13px;
+    gap: 7px;
+  }
+  .mobile-menu.open { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mobile-menu a {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 11px;
+    border-radius: 11px;
+    font-size: 11px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  /* Главная: одна колонка и карточки без горизонтального сжатия */
+  main { width: 100%; max-width: 100%; padding: 13px var(--mobile-gutter) 32px; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; margin: 4px 0 15px; }
+  .hero-main {
+    width: 100%; min-height: 0; padding: 24px 19px 22px;
+    border-radius: 21px;
+  }
+  .hero-main::before { width: 128px; height: 128px; top: 22px; right: 12px; opacity: .43; }
+  .hero-main::after { width: 120px; height: 150px; right: 0; opacity: .13; }
+  .hero-copy { max-width: 100%; }
+  .eyebrow { max-width: 100%; padding: 6px 9px; font-size: 8px; letter-spacing: 1px; }
+  .hero h1 { margin: 19px 0 12px; font-size: clamp(32px, 10.2vw, 43px); line-height: 1.07; letter-spacing: -1.7px; }
+  .hero-lead { max-width: 100%; margin-bottom: 18px; font-size: 14px; line-height: 1.68; }
+  .hero-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hero-actions .btn { min-width: 0; min-height: 46px; padding: 11px 9px; border-radius: 12px; font-size: 11px; text-align: center; }
+  .hero-note { flex-wrap: wrap; gap: 6px; margin-top: 17px; font-size: 9px; line-height: 1.5; }
+  .hero-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 10px; }
+  .countdown-card { min-width: 0; padding: 17px 15px; border-radius: 18px; }
+  .countdown-card h2 { font-size: 18px; line-height: 1.25; }
+  .countdown { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .time-box { min-width: 0; padding: 10px 3px 8px; border-radius: 11px; }
+  .time-box strong { font-size: clamp(18px, 5.2vw, 23px); }
+  .time-box span { font-size: 8px; }
+  .countdown-foot { margin-top: 10px; font-size: 10px; line-height: 1.5; }
+
+  /* Три панели — вертикальные, с нормальными зонами нажатия */
+  .panel-access-card { min-width: 0; padding: 15px; gap: 12px; border-radius: 17px; }
+  .panel-access-heading { align-items: center; gap: 10px; }
+  .panel-access-icon { width: 42px; height: 42px; flex-basis: 42px; border-radius: 12px; font-size: 20px; }
+  .panel-access-heading strong { font-size: 14px; }
+  .panel-access-heading small { font-size: 11px; line-height: 1.45; }
+  .panel-access-buttons { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .panel-access-btn {
+    min-height: 60px; width: 100%; display: grid;
+    grid-template-columns: 35px minmax(0, 1fr) auto;
+    grid-template-rows: 1fr; align-items: center; justify-items: start;
+    gap: 5px 9px; padding: 9px 12px; border-radius: 12px; text-align: left;
+  }
+  .panel-access-btn > span { grid-row: 1; grid-column: 1; font-size: 22px; }
+  .panel-access-btn b { grid-row: 1; grid-column: 2; font-size: 12px; text-align: left; }
+  .panel-access-btn small { grid-row: 1; grid-column: 3; font-size: 10px; text-align: right; white-space: nowrap; }
+
+  .dashboard { display: grid; grid-template-columns: 1fr; gap: 7px; margin: 10px 0 17px; }
+  .dash-item { min-width: 0; padding: 12px 13px; border-radius: 13px; gap: 11px; }
+  .dash-ico { font-size: 18px; }
+  .dash-item strong { font-size: 12px; }
+  .dash-item span:last-child { font-size: 10px; line-height: 1.4; }
+
+  .section { margin-top: 38px; scroll-margin-top: 76px; }
+  .section-head { align-items: flex-start; flex-direction: column; gap: 7px; margin-bottom: 13px; }
+  .section-kicker { font-size: 9px; letter-spacing: 1.5px; }
+  .section-title { font-size: clamp(20px, 6vw, 26px); line-height: 1.25; letter-spacing: -.7px; }
+  .section-desc { margin-top: 7px; font-size: 12px; line-height: 1.65; }
+  .section-link { font-size: 11px; }
+
+  .grid-3, .grid-4, .term-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .feature, .category, .term { min-width: 0; padding: 13px; border-radius: 14px; }
+  .feature { min-height: 132px; }
+  .feature-icon, .category .emoji { margin-bottom: 8px; font-size: 21px; }
+  .feature h3, .category h3 { margin-bottom: 5px; font-size: 12px; line-height: 1.35; }
+  .feature p, .category p, .term span { font-size: 10px; line-height: 1.55; }
+  .term b { font-size: 11px; }
+  .surface { padding: 16px 14px; border-radius: 16px; }
+  .surface p { font-size: 12px; line-height: 1.7; }
+  .surface li { padding: 8px 0 8px 18px; font-size: 11px; line-height: 1.65; }
+  .privacy-note { gap: 10px; padding: 13px; border-radius: 13px; }
+  .privacy-note .icon { font-size: 20px; }
+  .privacy-note b { font-size: 12px; }
+  .privacy-note p { font-size: 10px; line-height: 1.65; }
+  .admin-grid, .split { grid-template-columns: 1fr; gap: 8px; }
+  .admin-row { padding: 11px 12px; gap: 9px; }
+  .admin-row span { font-size: 10px; }
+  .admin-row b { font-size: 11px; }
+  .link-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .link-card { min-width: 0; padding: 11px 10px; border-radius: 11px; }
+  .link-card span:first-child { font-size: 10px; line-height: 1.35; }
+  .link-card span:last-child { font-size: 10px; }
+  details.rule { border-radius: 13px; }
+  details.rule summary { min-height: 48px; padding: 13px; font-size: 12px; }
+  .rule-body { padding: 0 13px 13px; }
+  .rule-body li { font-size: 11px; line-height: 1.6; }
+  .cta-panel { margin-top: 38px; padding: 22px 15px; border-radius: 18px; }
+  .cta-panel h2 { font-size: 20px; line-height: 1.35; }
+  .cta-panel p { font-size: 11px; line-height: 1.65; }
+  .cta-panel .hero-actions { grid-template-columns: 1fr; }
+  footer { margin-top: 25px; padding: 22px 8px 18px; font-size: 9px; line-height: 1.75; }
+
+  /* Нижняя панель: учитывает системную область жестов iOS/Android */
+  .bottom-nav {
+    position: fixed; left: 8px; right: 8px;
+    bottom: max(7px, var(--mobile-safe-bottom));
+    z-index: 95; grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px; padding: 6px 4px calc(6px + var(--mobile-safe-bottom));
+    border-radius: 16px; background: rgba(16, 8, 12, .96);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  }
+  .bottom-nav a { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 1px; border-radius: 10px; font-size: 8px; line-height: 1.15; }
+  .bottom-nav a .nav-icon { margin: 0; font-size: 18px; line-height: 1.1; }
+
+  /* Полноэкранное рабочее пространство кабинетов */
+  body.ks-workspace-route { min-height: 100dvh; height: 100dvh; overflow: hidden; padding: 0; }
+  body.ks-workspace-route .ks-workspace {
+    position: fixed; inset: 0; z-index: 120; display: block !important;
+    width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0;
+    overflow: hidden; background: #090607;
+  }
+  body.ks-workspace-route .ks-workspace-shell {
+    display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0;
+    overflow: hidden; border: 0; border-radius: 0; background: #10090c;
+  }
+  .ks-workspace-topbar {
+    position: relative; z-index: 5; flex: 0 0 auto; min-height: 58px;
+    gap: 8px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top));
+  }
+  .ks-workspace-brand { min-width: 0; gap: 8px; }
+  .ks-brand-mark { width: 36px; height: 36px; flex-basis: 36px; border-radius: 11px; font-size: 19px; }
+  .ks-workspace-brand b { font-size: 10px; letter-spacing: .45px; }
+  .ks-workspace-brand small { margin-top: 2px; font-size: 7px; letter-spacing: 1px; }
+  .ks-workspace-top-actions { flex: 0 0 auto; gap: 6px; }
+  .ks-local-badge { display: none; }
+  .ks-back-home { min-height: 39px; padding: 8px 10px; border-radius: 10px; font-size: 10px; white-space: nowrap; }
+
+  .ks-workspace-layout { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
+  .ks-workspace-sidebar {
+    position: relative; z-index: 4; flex: 0 0 auto; display: flex; flex-direction: row;
+    gap: 7px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+    padding: 8px 10px; border-right: 0; border-bottom: 1px solid rgba(255,255,255,.07);
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .ks-workspace-sidebar::-webkit-scrollbar { display: none; }
+  .ks-side-caption, .ks-sidebar-note, .ks-sidebar-foot { display: none !important; }
+  .ks-role-link { flex: 0 0 auto; width: auto; min-width: 132px; min-height: 48px; padding: 7px 9px; gap: 8px; border-radius: 11px; }
+  .ks-role-icon { width: 32px; height: 32px; flex-basis: 32px; border-radius: 9px; font-size: 16px; }
+  .ks-role-link b { font-size: 11px; line-height: 1.25; }
+  .ks-role-link small { margin-top: 2px; font-size: 8px; }
+  .ks-role-link > i { display: none; }
+
+  .ks-workspace-main {
+    display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0;
+    overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    padding: 14px 12px calc(18px + var(--mobile-safe-bottom));
+  }
+  .ks-workspace-breadcrumb { gap: 6px; font-size: 8px; letter-spacing: .9px; }
+  .ks-workspace-heading { align-items: flex-start; gap: 9px; margin: 11px 0 13px; padding-bottom: 12px; }
+  .ks-workspace-kicker { font-size: 8px; letter-spacing: 1.2px; }
+  .ks-workspace-heading h1 { margin: 5px 0; font-size: clamp(19px, 5.8vw, 24px); line-height: 1.2; }
+  .ks-workspace-heading p { font-size: 11px; line-height: 1.5; }
+  .ks-workspace-seal { width: 43px; height: 43px; flex-basis: 43px; border-radius: 12px; font-size: 8px; }
+  .ks-workspace-seal b { margin: 1px 0; font-size: 12px; }
+  .ks-workspace-panel { width: 100%; max-width: none; min-width: 0; padding: 13px; border-radius: 14px; }
+  .ks-workspace-footer { flex-direction: column; gap: 3px; margin-top: 13px; font-size: 7px; line-height: 1.45; }
+  #ksPortal { min-width: 0; }
+  .ks-workspace .ks-portal-top { align-items: center; gap: 8px; padding-bottom: 10px; margin-bottom: 12px; }
+  .ks-workspace .ks-portal-top h3 { font-size: 17px; line-height: 1.3; }
+  .ks-workspace .ks-overline { font-size: 8px; letter-spacing: 1px; }
+  .ks-workspace .ks-portal-body { min-width: 0; font-size: 13px; line-height: 1.55; }
+  .ks-workspace .ks-portal-body p { font-size: 12px; line-height: 1.55; }
+
+  /* Внутренние навигации: горизонтальные вкладки без микрокнопок */
+  .ks-user-nav, .ks-admin-nav, .ks-vld-nav {
+    display: flex; flex-wrap: nowrap; align-items: stretch; gap: 6px;
+    width: 100%; overflow-x: auto; overflow-y: hidden;
+    padding: 6px; margin: 0 0 13px; border-radius: 12px;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .ks-user-nav::-webkit-scrollbar, .ks-admin-nav::-webkit-scrollbar, .ks-vld-nav::-webkit-scrollbar { display: none; }
+  .ks-user-tab, .ks-admin-tab, .ks-vld-tab {
+    flex: 0 0 auto; min-width: max-content; min-height: 42px;
+    padding: 9px 12px; border-radius: 10px; font-size: 11px; line-height: 1.2;
+    scroll-snap-align: start;
+  }
+  .ks-workspace .ks-vld-content, .ks-workspace .ks-admin-content, .ks-workspace .ks-user-content { min-width: 0; font-size: 13px; line-height: 1.55; }
+  .ks-workspace .ks-section-title { margin: 17px 0 9px; font-size: 10px; line-height: 1.4; letter-spacing: .65px; }
+
+  /* Общие формы и кнопки */
+  .ks-workspace .ks-field { min-width: 0; margin: 10px 0; }
+  .ks-workspace .ks-field label, .ks-workspace .ks-vld-content label { font-size: 10px; line-height: 1.35; letter-spacing: .45px; }
+  .ks-workspace .ks-field input, .ks-workspace .ks-field textarea, .ks-workspace .ks-field select,
+  .ks-workspace .ks-vld-content input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
+  .ks-workspace .ks-vld-content select, .ks-workspace .ks-vld-content textarea,
+  .ks-workspace .ks-vld-toolbar input, .ks-workspace .ks-vld-toolbar select {
+    width: 100%; min-width: 0; min-height: 45px; padding: 11px 12px;
+    border-radius: 10px; font-size: 14px; line-height: 1.35;
+  }
+  .ks-workspace .ks-field textarea, .ks-workspace .ks-vld-content textarea { min-height: 100px; }
+  .ks-workspace .ks-field input[type="date"] { min-height: 45px; }
+  .ks-workspace .ks-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+  .ks-workspace .ks-btn, .ks-workspace .ks-vld-actions .ks-btn {
+    min-height: 43px; padding: 10px 13px; border-radius: 10px; font-size: 12px; line-height: 1.25;
+  }
+  .ks-workspace .ks-actions .ks-btn { flex: 1 1 auto; }
+  .ks-workspace .ks-note, .ks-workspace .ks-vld-callout { padding: 10px 12px; font-size: 10px !important; line-height: 1.55; }
+  .ks-workspace .ks-empty, .ks-workspace .ks-vld-empty { padding: 16px 12px; font-size: 11px; line-height: 1.55; }
+  .ks-workspace .ks-check { align-items: flex-start; gap: 8px; margin: 9px 0; font-size: 12px; line-height: 1.4; }
+  .ks-workspace .ks-check input { flex: 0 0 auto; width: 18px; height: 18px; margin: 0; }
+  .ks-workspace input[type="checkbox"], .ks-workspace input[type="radio"] { width: 18px; height: 18px; accent-color: #e83255; }
+
+  /* Админ / ВЛД: карточки и списки не выходят за экран */
+  .ks-identity-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; padding: 13px; margin-bottom: 13px; border-radius: 13px; }
+  .ks-identity-main h2 { font-size: 19px; overflow-wrap: anywhere; }
+  .ks-identity-main .ks-identity-kicker { font-size: 9px; }
+  .ks-identity-meta { gap: 6px; }
+  .ks-identity-chip { min-height: 29px; padding: 5px 8px; font-size: 10px; }
+  .ks-identity-norms { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .ks-identity-norm { min-height: 64px; padding: 10px; }
+  .ks-identity-norm b { font-size: 17px; }
+  .ks-identity-norm span { font-size: 9px; }
+
+  .ks-vld-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .ks-vld-stat { min-width: 0; padding: 11px; border-radius: 11px; }
+  .ks-vld-stat b { font-size: 19px; overflow-wrap: anywhere; }
+  .ks-vld-stat span { font-size: 9px; line-height: 1.4; }
+  .ks-vld-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; margin: 9px 0; }
+  .ks-vld-toolbar input, .ks-vld-toolbar select { width: 100%; min-width: 0; }
+  .ks-vld-row-main { min-width: 0; width: 100%; }
+  .ks-vld-row-main b { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+  .ks-vld-row-main small { font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+  .ks-vld-row-meta { gap: 6px; }
+  .ks-vld-row-meta span { font-size: 9px; line-height: 1.35; }
+  .ks-vld-status { font-size: 9px; padding: 4px 7px; }
+  .ks-vld-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 6px; justify-content: stretch; }
+  .ks-vld-actions .ks-btn { min-width: 0; width: 100%; min-height: 40px; padding: 8px; font-size: 10px; white-space: normal; }
+  .ks-vld-form-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ks-norm-editor { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ks-norm-editor > * { grid-column: auto !important; }
+  .ks-workspace .ks-norm-row { padding: 11px; }
+  .ks-workspace .ks-norm-row .ks-norm-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ks-workspace .ks-norm-row .ks-norm-editor > * { grid-column: auto !important; }
+  .ks-workspace .ks-owner-norm-card { padding: 13px; margin-bottom: 13px; border-radius: 13px; }
+  .ks-workspace .ks-owner-norm-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
+  .ks-workspace .ks-owner-norm-head h3 { font-size: 17px; }
+  .ks-workspace .ks-owner-norm-head p { font-size: 11px; line-height: 1.5; }
+  .ks-workspace .ks-owner-norm-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .ks-workspace .ks-owner-norm-progress > div { min-width: 0; padding: 10px; }
+  .ks-workspace .ks-owner-norm-progress b { font-size: 16px; }
+  .ks-workspace .ks-owner-norm-progress span { font-size: 9px; }
+  .ks-workspace .ks-owner-norm-fields { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .ks-workspace .ks-owner-norm-fields .ks-field:last-child { grid-column: auto; }
+  .ks-workspace .ks-owner-norm-actions { display: grid; grid-template-columns: 1fr; }
+  .ks-workspace .ks-owner-norm-actions .ks-btn { width: 100%; }
+  .ks-workspace .ks-list { max-height: none; overflow: visible; }
+  .ks-workspace .ks-row { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; padding: 11px; margin: 7px 0; border-radius: 11px; }
+  .ks-workspace .ks-row > .ks-vld-row-main { flex: 1 1 100%; min-width: 0; }
+  .ks-workspace .ks-row > .ks-btn, .ks-workspace .ks-row > .ks-vld-actions { flex: 1 1 auto; }
+  .ks-workspace .ks-row b { font-size: 12px; }
+  .ks-workspace .ks-row small { font-size: 10px; line-height: 1.45; }
+
+  .ks-admin-nav { gap: 6px; padding: 6px; }
+  .ks-admin-tab { min-height: 42px; padding: 9px 11px; font-size: 11px; }
+  .ks-admin-norm-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ks-admin-norm-card, .ks-admin-rating-summary { min-width: 0; padding: 14px; border-radius: 12px; }
+  .ks-admin-metric b { font-size: 25px; }
+  .ks-admin-section-head { align-items: flex-start; gap: 8px; }
+  .ks-admin-section-head h3 { font-size: 15px; line-height: 1.35; }
+  .ks-admin-section-head p { font-size: 11px; line-height: 1.45; }
+  .ks-admin-count { min-width: 31px; height: 31px; flex: 0 0 31px; }
+  .ks-admin-rating-value { font-size: 34px; }
+  .ks-admin-review { min-width: 0; padding: 13px; }
+  .ks-admin-review-top { flex-wrap: wrap; }
+  .ks-admin-review p { font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+
+  /* Профиль ПЗ, задания, отзывы, заявки */
+  .ks-user-nav { gap: 6px; padding: 6px; }
+  .ks-user-tab { min-height: 42px; padding: 9px 11px; font-size: 11px; }
+  .ks-user-profile-card { padding: 14px; border-radius: 13px; }
+  .ks-user-profile-top { align-items: center; gap: 10px; }
+  .ks-user-avatar { width: 54px; height: 54px; flex-basis: 54px; border-radius: 15px; font-size: 27px; }
+  .ks-user-profile-heading h3 { font-size: 17px; line-height: 1.3; }
+  .ks-user-profile-heading p { font-size: 11px; line-height: 1.45; }
+  .ks-user-profile-stats { gap: 7px; margin: 12px 0; }
+  .ks-user-profile-stats > div { min-width: 0; padding: 11px; }
+  .ks-user-profile-stats b { font-size: 17px; }
+  .ks-user-profile-stats span { font-size: 9px; line-height: 1.4; }
+  .ks-user-profile-details { grid-template-columns: minmax(0, 1fr); gap: 7px; margin: 12px 0; }
+  .ks-user-profile-details > div { padding: 10px 12px; }
+  .ks-user-profile-details b { font-size: 12px; }
+  .ks-avatar-picker { gap: 7px; }
+  .ks-avatar-choice { width: 40px; height: 40px; }
+  .ks-user-intro, .ks-selected-admin, .ks-active-dialog-card { padding: 13px; margin-bottom: 10px; border-radius: 12px; }
+  .ks-user-intro h3, .ks-active-dialog-card h3, .ks-postchat-review h3 { font-size: 17px; line-height: 1.35; }
+  .ks-user-intro p, .ks-active-dialog-card p { font-size: 11px; line-height: 1.55; }
+  .ks-selected-admin > b { font-size: 16px; overflow-wrap: anywhere; }
+  .ks-quest-row { align-items: flex-start; }
+  .ks-quest-points, .ks-quest-state { font-size: 10px; }
+  .ks-postchat-review { max-width: none; padding: 14px; border-radius: 13px; }
+
+  /* Полноэкранный мессенджер: область сообщений занимает доступную высоту */
+  .ks-workspace-main:has(.ks-conversation-window) .ks-workspace-breadcrumb,
+  .ks-workspace-main:has(.ks-conversation-window) > .ks-workspace-heading { display: none; }
+  .ks-workspace-main:has(.ks-conversation-window) { padding: 9px 8px calc(8px + var(--mobile-safe-bottom)); overflow: hidden; }
+  .ks-workspace-panel:has(.ks-conversation-window) {
+    display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0;
+    padding: 8px; border-radius: 12px;
+  }
+  #ksPortal:has(.ks-conversation-window) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+  #ksPortal:has(.ks-conversation-window) .ks-portal-top { flex: 0 0 auto; padding: 0 1px 7px; margin-bottom: 7px; }
+  #ksPortal:has(.ks-conversation-window) .ks-portal-top h3 { font-size: 14px; }
+  #ksPortalBody:has(.ks-conversation-window) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+  #ksPortalBody .ks-conversation-window {
+    display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px;
+    width: 100%; height: auto; min-height: 0; max-height: none;
+    padding: 9px; border-radius: 12px; overflow: hidden;
+  }
+  #ksPortalBody .ks-conversation-head { flex: 0 0 auto; min-height: 48px; flex-wrap: wrap; gap: 7px; padding-bottom: 8px; }
+  #ksPortalBody .ks-chat-back { width: 38px; height: 38px; flex-basis: 38px; border-radius: 10px; }
+  #ksPortalBody .ks-conversation-person { flex: 1 1 calc(100% - 55px); min-width: 0; gap: 8px; }
+  #ksPortalBody .ks-conversation-avatar { width: 36px; height: 36px; flex-basis: 36px; border-radius: 10px; font-size: 18px; }
+  #ksPortalBody .ks-conversation-person b { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+  #ksPortalBody .ks-conversation-person small { margin-top: 2px; font-size: 9px; line-height: 1.35; }
+  #ksPortalBody .ks-chat-status { margin-left: 45px; padding: 4px 8px; font-size: 9px; }
+  #ksPortalBody .ks-conversation-meta { flex: 0 0 auto; flex-wrap: wrap; gap: 5px; font-size: 9px; line-height: 1.3; }
+  #ksPortalBody .ks-conversation-messages {
+    display: flex; flex: 1 1 auto; flex-direction: column; min-height: 130px; max-height: none;
+    padding: 9px; gap: 8px; border-radius: 11px; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  #ksPortalBody .ks-chat-message { width: fit-content; min-width: 95px; max-width: 90%; padding: 8px 10px; border-radius: 12px; }
+  #ksPortalBody .ks-chat-message-meta { gap: 5px; font-size: 9px; }
+  #ksPortalBody .ks-chat-role-label { padding: 2px 5px; font-size: 7px; }
+  #ksPortalBody .ks-chat-message-meta b { font-size: 10px; }
+  #ksPortalBody .ks-chat-message-meta time { font-size: 8px; }
+  #ksPortalBody .ks-chat-message p { margin-top: 5px !important; font-size: 12px; line-height: 1.45; }
+  #ksPortalBody .ks-chat-compose { flex: 0 0 auto; padding: 7px; border-radius: 11px; }
+  #ksPortalBody .ks-chat-compose-row { display: flex; align-items: flex-end; gap: 5px; }
+  #ksPortalBody .ks-chat-tools { display: flex; flex: 0 0 auto; gap: 4px; }
+  #ksPortalBody .ks-chat-tool { width: 36px; height: 40px; border-radius: 9px; font-size: 16px; }
+  #ksPortalBody .ks-chat-compose textarea,
+  #ksPortalBody #ksUserChatMessage,
+  #ksPortalBody #ksAdminReplyText {
+    flex: 1 1 auto; width: 100%; min-width: 0; min-height: 40px !important; height: 40px;
+    max-height: 104px; padding: 9px 10px; border-radius: 9px; font-size: 16px;
+    line-height: 1.4; resize: none; /* 16px prevents mobile Safari input zoom */
+  }
+  #ksPortalBody .ks-chat-send { width: 40px; height: 40px; flex-basis: 40px; border-radius: 9px; font-size: 18px; }
+  #ksPortalBody .ks-chat-compose-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 7px; margin: 5px 2px 0; font-size: 8px; line-height: 1.35; }
+  #ksPortalBody .ks-chat-compose-foot small { font-size: 8px; }
+  #ksPortalBody .ks-chat-pending { display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; padding-bottom: 3px; }
+  #ksPortalBody .ks-chat-pending-item { flex: 0 0 auto; max-width: 82%; padding: 5px 7px; gap: 5px; }
+  #ksPortalBody .ks-chat-pending-item b { max-width: 125px; font-size: 9px; }
+  #ksPortalBody .ks-chat-pending-item small { font-size: 8px; }
+  #ksPortalBody .ks-conversation-footer { flex: 0 0 auto; align-items: stretch; flex-direction: column; gap: 7px; padding-top: 8px; }
+  #ksPortalBody .ks-conversation-footer span { max-width: none; font-size: 10px; line-height: 1.4; }
+  #ksPortalBody .ks-conversation-footer .ks-btn { width: 100%; min-height: 42px; }
+  #ksPortalBody .ks-chat-closed-note { font-size: 10px; padding: 9px; }
+  #ksPortalBody .ks-attachment { max-width: 100%; border-radius: 10px; }
+  #ksPortalBody .ks-attachment-image { width: 100%; }
+  #ksPortalBody .ks-attachment-image img { width: 100%; max-width: 100%; max-height: 34dvh; object-fit: contain; }
+  #ksPortalBody .ks-attachment-video video { width: 100%; max-width: 100%; max-height: 32dvh; }
+  #ksPortalBody .ks-attachment-audio { width: 100%; padding: 8px; }
+  #ksPortalBody .ks-attachment-audio audio { width: 100%; max-width: 100%; }
+  #ksPortalBody .ks-attachment-file { min-width: 0; width: 100%; padding: 9px; }
+  #ksPortalBody .ks-attachment-file-name b { font-size: 10px; }
+  #ksPortalBody .ks-attachment-file-name small { font-size: 9px; }
+
+  /* Храним читаемость любых длинных данных и исключаем горизонтальный скролл страницы */
+  .ks-workspace pre, .ks-workspace code, .ks-workspace .ks-vld-detail,
+  .ks-workspace .ks-vld-detail pre { max-width: 100%; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .ks-workspace .ks-vld-detail { padding: 10px; }
+  .ks-workspace table { display: block; width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .ks-workspace [style*="grid-template-columns"] { min-width: 0; }
+
+  /* Touch states — без обязательного hover */
+  .btn:active, .ks-btn:active, .ks-tab:active, .ks-user-tab:active,
+  .ks-admin-tab:active, .ks-vld-tab:active, .panel-access-btn:active {
+    transform: scale(.985);
+    filter: brightness(1.12);
+  }
+}
+
+/* Компактные телефоны 320–360 px */
+@media (max-width: 380px) {
+  :root { --mobile-gutter: 11px; }
+  .brand-sub { display: none; }
+  .header-cta { max-width: 112px; padding-inline: 8px; font-size: 9px; }
+  .hero-main { padding: 21px 15px 19px; }
+  .hero h1 { font-size: clamp(30px, 10vw, 36px); }
+  .hero-actions { grid-template-columns: 1fr; }
+  .hero-actions .btn { width: 100%; }
+  .panel-access-btn { grid-template-columns: 31px minmax(0, 1fr) auto; padding-inline: 9px; }
+  .panel-access-btn b { font-size: 11px; }
+  .panel-access-btn small { font-size: 9px; }
+  .grid-3, .grid-4, .term-grid { grid-template-columns: minmax(0, 1fr); }
+  .ks-workspace-topbar { padding-inline: 9px; }
+  .ks-workspace-brand b { font-size: 9px; }
+  .ks-back-home { min-height: 37px; padding: 7px 8px; font-size: 9px; }
+  .ks-role-link { min-width: 122px; }
+  .ks-workspace-main { padding-inline: 9px; }
+  .ks-workspace-panel { padding: 10px; }
+  .ks-vld-grid { grid-template-columns: minmax(0, 1fr); }
+  .ks-user-profile-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #ksPortalBody .ks-chat-tools { gap: 3px; }
+  #ksPortalBody .ks-chat-tool { width: 33px; height: 38px; }
+  #ksPortalBody .ks-chat-send { width: 37px; height: 38px; flex-basis: 37px; }
+  #ksPortalBody .ks-chat-compose-row { gap: 4px; }
+  #ksPortalBody .ks-chat-compose-foot small { max-width: 100%; }
+}
+
+/* Телефон в альбомной ориентации */
+@media (max-width: 767px) and (orientation: landscape) {
+  body.ks-workspace-route .ks-workspace-topbar { min-height: 50px; }
+  .ks-workspace-sidebar { padding-block: 5px; }
+  .ks-role-link { min-height: 42px; }
+  .ks-workspace-main { padding-top: 8px; }
+  .ks-workspace-heading { margin: 6px 0 8px; padding-bottom: 8px; }
+  .ks-workspace-seal { display: none; }
+  #ksPortalBody .ks-conversation-window { gap: 5px; padding: 6px; }
+  #ksPortalBody .ks-conversation-messages { min-height: 90px; }
+  #ksPortalBody .ks-chat-compose-foot { display: none; }
+}
+
+/* Устройства с указателем мыши не меняют оформление; большие экраны используют основной CSS. */
+
+@media (max-width: 767px) {
+  /* Keep the chat's wrapper participating in the available viewport height. */
+  .ks-workspace-panel:has(.ks-conversation-window) #ksWorkspaceStage {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #ksPortal:has(.ks-conversation-window) {
+    width: 100%;
+    min-height: 0;
+  }
+}
