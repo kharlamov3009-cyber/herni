@@ -276,7 +276,16 @@ app.post('/api/auth/register-user', loginLimit, asyncRoute(async (req, res) => {
 app.get('/api/public/admins', asyncRoute(async (_req, res) => {
   const { db } = getFirebase();
   const snapshot = await db.collection('accounts').where('role', '==', 'admin').limit(250).get();
-  const admins = snapshot.docs.map(publicAccount).filter(x => x.active && !x.banned && !x.dismissed);
+  const admins = snapshot.docs.map(doc => {
+    const x = doc.data();
+    return {
+      id: doc.id, uid: doc.id, tag: x.tag,
+      name: x.name || '', role: 'admin', category: x.category || ''
+    };
+  }).filter(x => {
+    const source = snapshot.docs.find(doc => doc.id === x.uid)?.data() || {};
+    return Boolean(source.active) && !source.banned && !source.dismissed;
+  });
   res.json({ admins: admins });
 }));
 
