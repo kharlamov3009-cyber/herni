@@ -1323,7 +1323,11 @@
     const response = await fetch(url, config);
     let data = {};
     try { data = await response.json(); } catch (_) {}
-    if (!response.ok) throw new Error(data.error || ('Ошибка сервера: ' + response.status));
+    if (!response.ok) {
+      const error = new Error(data.error || ('Ошибка сервера: ' + response.status));
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
   function remoteStaff(account) {
@@ -2020,11 +2024,18 @@
         }
       } catch (error) {
         serverUser = null;
-        if (role === 'user') renderUserGate(error.message);
-        else if (role === 'admin') renderAdminGate(error.message);
+        const message = error.status === 401 ? '' : error.message;
+        if (role === 'user') renderUserGate(message);
+        else if (role === 'admin') renderAdminGate(message);
         else {
-          ownerBootstrapAvailable = false;
-          renderOwnerGate('Не удалось проверить подключение: ' + error.message);
+          try {
+            const status = await apiRequest('/api/auth/bootstrap-status');
+            ownerBootstrapAvailable = !status.ownerExists;
+            renderOwnerGate(message);
+          } catch (statusError) {
+            ownerBootstrapAvailable = false;
+            renderOwnerGate('Не удалось проверить подключение: ' + statusError.message);
+          }
         }
       }
     }
