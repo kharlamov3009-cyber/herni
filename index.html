@@ -1521,7 +1521,7 @@
       merged.complaints = merged.complaints.filter(c => !legacyDemoIds.has(String(c.adminId || '')));
       merged.rests = merged.rests.filter(r => !legacyDemoIds.has(String(r.adminId || '')));
       merged.user.completedTasks = Array.isArray(merged.user.completedTasks) ? merged.user.completedTasks : [];
-      if (!['🥀','🐾','🌙','❄️','🦇','🎄','🖤','✨','🐱','⭐'].includes(merged.user.avatar)) merged.user.avatar='🥀';
+      if (!['🥀','🐾','🌙','❄️','🦇','🎄','🖤','✨','💀','⭐'].includes(merged.user.avatar)) merged.user.avatar='🥀';
       merged.user.selectedCategory = ['Общение','Поддержка','Универсал'].includes(merged.user.selectedCategory) ? merged.user.selectedCategory : '';
       merged.user.selectedAdminId = String(merged.user.selectedAdminId || '');
       merged.user.activeDialogId = String(merged.user.activeDialogId || '');
@@ -2100,7 +2100,7 @@
     const chosen=availableAdmins().find(s=>s.id===u.selectedAdminId);
     const tasks=userTaskItems(), done=tasks.filter(t=>t.done).length;
     const points=tasks.filter(t=>t.done).reduce((sum,t)=>sum+t.points,0);
-    const avatars=['🥀','🐾','🌙','❄️','🦇','🎄','🖤','✨','🐱','⭐'];
+    const avatars=['🥀','🐾','🌙','❄️','🦇','🎄','🖤','✨','💀','⭐'];
     return `<section class="ks-user-profile-card">
       <div class="ks-user-profile-top">
         <div class="ks-user-avatar">${esc(u.avatar||'🥀')}</div>
@@ -2442,7 +2442,7 @@
     const avatarChoice = event.target.closest('[data-ks-user-avatar]')?.dataset.ksUserAvatar;
     const rulesLink = event.target.closest('[data-ks-read-rules]');
     if (userTabButton) { userTab=userTabDefs.some(([id])=>id===userTabButton)?userTabButton:'profile'; renderUser(); return; }
-    if (avatarChoice) { if(['🥀','🐾','🌙','❄️','🦇','🎄','🖤','✨','🐱','⭐'].includes(avatarChoice)){ state.user.avatar=avatarChoice; persist(); renderUser(); } return; }
+    if (avatarChoice) { if(['🥀','🐾','🌙','❄️','🦇','🎄','🖤','✨','💀','⭐'].includes(avatarChoice)){ state.user.avatar=avatarChoice; persist(); renderUser(); } return; }
     if (adminChoice) {
       if (!state.user.alias.trim()) { userTab='contact'; renderUser(); return notify('Сначала укажи, как к тебе обращаться.'); }
       const chosen=availableAdmins().find(s=>s.id===adminChoice);
