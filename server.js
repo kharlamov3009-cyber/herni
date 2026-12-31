@@ -225,7 +225,7 @@ app.post('/api/auth/logout', (_req, res) => {
     sameSite: 'lax', path: '/'
   });
   res.json({ ok: true });
-}));
+});
 
 app.get('/api/owner/accounts', requireOwner, asyncRoute(async (_req, res) => {
   const { db } = getFirebase();
