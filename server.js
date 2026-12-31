@@ -174,6 +174,326 @@ app.get('/api/status', (_req, res) => res.json({
   version: '1.0.0'
 }));
 
+
+function requireUser(req, res, next) {
+  requireAuth(req, res, () => {
+    if (req.user.role !== 'user') return res.status(403).json({ error: 'Этот раздел доступен только пользователю.' });
+    next();
+  });
+}
+function publicAccount(doc) {
+  const x = doc.data();
+  return {
+    id: doc.id, uid: doc.id, tag: x.tag, name: x.name || '', role: x.role,
+    category: x.category || '', active: Boolean(x.active),
+    banned: Boolean(x.banned), dismissed: Boolean(x.dismissed),
+    normMessagesTarget: Number(x.normMessagesTarget || 300),
+    normUsersTarget: Number(x.normUsersTarget || 5),
+    normMessagesDone: Number(x.normMessagesDone || 0),
+    normUsersDone: Number(x.normUsersDone || 0),
+    warnings: Array.isArray(x.warnings) ? x.warnings : []
+  };
+}
+function jsonClone(value, fallback) {
+  try { return JSON.parse(JSON.stringify(value)); } catch (_) { return fallback; }
+}
+function normalizeProfile(input) {
+  const x = input && typeof input === 'object' ? input : {};
+  return {
+    alias: safeText(x.alias, 32),
+    avatar: ['🥀','🐾','🌙','❄️','🦇','🎄','🖤','✨','🐱','⭐'].includes(x.avatar) ? x.avatar : '🥀',
+    quietHours: safeText(x.quietHours, 32) || '22:00–08:00',
+    privateNote: safeText(x.privateNote, 1200),
+    preference: safeText(x.preference, 80) || 'Любой администратор',
+    dataExported: Math.max(0, Math.min(100000, Number(x.dataExported) || 0)),
+    selectedCategory: ['Общение','Поддержка','Универсал'].includes(x.selectedCategory) ? x.selectedCategory : '',
+    selectedAdminId: safeText(x.selectedAdminId, 128),
+    activeDialogId: safeText(x.activeDialogId, 160),
+    lastFinishedDialogId: safeText(x.lastFinishedDialogId, 160),
+    completedTasks: Array.isArray(x.completedTasks) ? x.completedTasks.filter(v => ['rules','profile','contact','review'].includes(v)).slice(0, 20) : []
+  };
+}
+function workspaceRef(db) { return db.collection('workspaceData').doc('main'); }
+function cleanWorkspace(input) {
+  const x = input && typeof input === 'object' ? input : {};
+  const allowed = ['dialogs','rests','complaints','reviews','norms','antiSpam','adminWork','system','audit','admin'];
+  const out = {};
+  for (const key of allowed) {
+    if (x[key] !== undefined) out[key] = jsonClone(x[key], null);
+  }
+  if (Array.isArray(out.dialogs)) out.dialogs = out.dialogs.slice(-500);
+  if (Array.isArray(out.rests)) out.rests = out.rests.slice(-500);
+  if (Array.isArray(out.complaints)) out.complaints = out.complaints.slice(-500);
+  if (Array.isArray(out.reviews)) out.reviews = out.reviews.slice(-1000);
+  if (Array.isArray(out.audit)) out.audit = out.audit.slice(-500);
+  if (JSON.stringify(out).length > 700000) {
+    const e = new Error('Рабочие данные слишком велики для одного сохранения.');
+    e.code = 'WORKSPACE_TOO_LARGE';
+    throw e;
+  }
+  return out;
+}
+
+app.get('/api/auth/bootstrap-status', asyncRoute(async (_req, res) => {
+  const { db } = getFirebase();
+  const found = await db.collection('accounts').where('role', '==', 'owner').limit(1).get();
+  res.json({ ownerExists: !found.empty });
+}));
+
+app.post('/api/auth/register-user', loginLimit, asyncRoute(async (req, res) => {
+  const tag = safeText(req.body && req.body.tag, 32);
+  const password = String(req.body && req.body.password || '');
+  const name = safeText(req.body && req.body.name, 80);
+  if (!validTag(tag)) return res.status(400).json({ error: 'Тег должен содержать 2–32 буквы или цифры.' });
+  if (!name) return res.status(400).json({ error: 'Укажи имя для профиля.' });
+  if (password.length < 10 || password.length > 200) {
+    return res.status(400).json({ error: 'Пароль должен содержать от 10 до 200 символов.' });
+  }
+  const { auth, db } = getFirebase();
+  const normalizedTag = normalizeTag(tag);
+  const duplicate = await db.collection('accounts').where('normalizedTag', '==', normalizedTag).limit(1).get();
+  if (!duplicate.empty) return res.status(409).json({ error: 'Этот тег уже занят.' });
+  const created = await auth.createUser({ displayName: name });
+  const salt = crypto.randomBytes(16).toString('hex');
+  try {
+    await db.collection('accounts').doc(created.uid).create({
+      uid: created.uid, tag: tag, normalizedTag: normalizedTag, name: name,
+      role: 'user', category: '', active: true, banned: false, dismissed: false,
+      salt: salt, passwordHash: hashPassword(password, salt),
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+    await auth.setCustomUserClaims(created.uid, { role: 'user', tag: tag });
+  } catch (error) {
+    try { await auth.deleteUser(created.uid); } catch (_) {}
+    throw error;
+  }
+  const user = { uid: created.uid, role: 'user', tag: tag, name: name };
+  setSession(res, user);
+  res.status(201).json({ ok: true, user: user });
+}));
+
+app.get('/api/public/admins', asyncRoute(async (_req, res) => {
+  const { db } = getFirebase();
+  const snapshot = await db.collection('accounts').where('role', '==', 'admin').limit(250).get();
+  const admins = snapshot.docs.map(publicAccount).filter(x => x.active && !x.banned && !x.dismissed);
+  res.json({ admins: admins });
+}));
+
+app.get('/api/user/workspace', requireUser, asyncRoute(async (req, res) => {
+  const { db } = getFirebase();
+  const uid = req.user.sub;
+  const [profileSnap, workspaceSnap] = await Promise.all([
+    db.collection('userProfiles').doc(uid).get(),
+    workspaceRef(db).get()
+  ]);
+  const shared = workspaceSnap.exists ? workspaceSnap.data() : {};
+  const dialogs = Array.isArray(shared.dialogs) ? shared.dialogs.filter(x => x && x.userUid === uid) : [];
+  const reviews = Array.isArray(shared.reviews) ? shared.reviews.filter(x => x && x.userUid === uid) : [];
+  const complaints = Array.isArray(shared.complaints) ? shared.complaints.filter(x => x && x.userUid === uid) : [];
+  res.json({
+    profile: profileSnap.exists ? normalizeProfile(profileSnap.data()) : normalizeProfile({}),
+    dialogs: dialogs, reviews: reviews, complaints: complaints
+  });
+}));
+
+app.put('/api/user/workspace', requireUser, asyncRoute(async (req, res) => {
+  const { db } = getFirebase();
+  const uid = req.user.sub;
+  const profile = normalizeProfile(req.body && req.body.profile);
+  const profileRef = db.collection('userProfiles').doc(uid);
+  await profileRef.set({ ...profile, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+
+  const ref = workspaceRef(db);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const current = snap.exists ? snap.data() : {};
+    const dialogs = Array.isArray(current.dialogs) ? current.dialogs.slice() : [];
+    const reviews = Array.isArray(current.reviews) ? current.reviews.slice() : [];
+    const complaints = Array.isArray(current.complaints) ? current.complaints.slice() : [];
+    const incomingDialogs = Array.isArray(req.body && req.body.dialogs) ? req.body.dialogs.slice(-50) : [];
+    for (const raw of incomingDialogs) {
+      if (!raw || typeof raw !== 'object') continue;
+      const id = safeText(raw.id, 160);
+      if (!id) continue;
+      const index = dialogs.findIndex(x => x && String(x.id) === id && x.userUid === uid);
+      if (index < 0) {
+        const adminUid = safeText(raw.adminId, 128);
+        const adminSnap = await tx.get(db.collection('accounts').doc(adminUid));
+        if (!adminSnap.exists) continue;
+        const adminData = adminSnap.data();
+        if (adminData.role !== 'admin' || !adminData.active || adminData.banned || adminData.dismissed) continue;
+        const messages = (Array.isArray(raw.messages) ? raw.messages : []).slice(-200).map(m => ({
+          id: safeText(m && m.id, 160), role: 'user', sender: 'ПЗ',
+          text: safeText(m && m.text, 1500), at: safeText(m && m.at, 80),
+          userAlias: safeText(profile.alias, 32),
+          attachments: Array.isArray(m && m.attachments) ? m.attachments.slice(0, 8).map(a => ({
+            id: safeText(a && a.id, 160), name: safeText(a && a.name, 160),
+            type: safeText(a && a.type, 120), size: Math.max(0, Number(a && a.size) || 0),
+            kind: safeText(a && a.kind, 20)
+          })) : []
+        }));
+        dialogs.push({
+          id: id, title: safeText(raw.title, 160), userId: uid, userUid: uid,
+          userName: safeText(profile.alias, 32), userAlias: safeText(profile.alias, 32),
+          adminId: adminUid, adminTag: safeText(adminData.tag, 32),
+          category: safeText(adminData.category, 40), status: 'open',
+          source: 'black-seduction-site', createdAt: safeText(raw.createdAt, 80) || new Date().toISOString(),
+          updatedAt: new Date().toISOString(), messages: messages
+        });
+        continue;
+      }
+      const existing = dialogs[index];
+      const known = new Set((Array.isArray(existing.messages) ? existing.messages : []).map(m => String(m && m.id || '')));
+      const appended = (Array.isArray(raw.messages) ? raw.messages : []).filter(m =>
+        m && m.role === 'user' && m.id && !known.has(String(m.id))
+      ).slice(-200).map(m => ({
+        id: safeText(m.id, 160), role: 'user', sender: 'ПЗ',
+        text: safeText(m.text, 1500), at: safeText(m.at, 80),
+        userAlias: safeText(profile.alias, 32),
+        attachments: Array.isArray(m.attachments) ? m.attachments.slice(0, 8).map(a => ({
+          id: safeText(a && a.id, 160), name: safeText(a && a.name, 160),
+          type: safeText(a && a.type, 120), size: Math.max(0, Number(a && a.size) || 0),
+          kind: safeText(a && a.kind, 20)
+        })) : []
+      }));
+      existing.messages = (Array.isArray(existing.messages) ? existing.messages : []).concat(appended).slice(-300);
+      if (['closed','completed'].includes(String(raw.status || '').toLowerCase())) {
+        existing.status = 'closed';
+        existing.closedAt = safeText(raw.closedAt, 80) || new Date().toISOString();
+        existing.closedBy = 'ПЗ';
+      }
+      existing.updatedAt = new Date().toISOString();
+      dialogs[index] = existing;
+    }
+    const incomingReviews = Array.isArray(req.body && req.body.reviews) ? req.body.reviews.slice(-100) : [];
+    for (const r of incomingReviews) {
+      if (!r || typeof r !== 'object' || !r.id || reviews.some(x => x && x.id === r.id)) continue;
+      reviews.push({
+        id: safeText(r.id, 160), userUid: uid,
+        dialogId: safeText(r.dialogId, 160), adminId: safeText(r.adminId, 128),
+        rating: Math.max(1, Math.min(5, Number(r.rating) || 5)),
+        text: safeText(r.text, 1200), from: safeText(profile.alias, 32),
+        createdAt: safeText(r.createdAt, 80) || new Date().toISOString(), visible: true
+      });
+    }
+    const incomingComplaints = Array.isArray(req.body && req.body.complaints) ? req.body.complaints.slice(-100) : [];
+    for (const c of incomingComplaints) {
+      if (!c || typeof c !== 'object' || !c.id || complaints.some(x => x && x.id === c.id)) continue;
+      complaints.push({
+        id: safeText(c.id, 160), userUid: uid,
+        adminId: safeText(c.adminId, 128), text: safeText(c.text, 1500),
+        category: safeText(c.category, 80), from: safeText(profile.alias, 32),
+        createdAt: safeText(c.createdAt, 80) || new Date().toISOString(), status: 'new'
+      });
+    }
+    tx.set(ref, {
+      dialogs: dialogs.slice(-500), reviews: reviews.slice(-1000), complaints: complaints.slice(-500),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
+  res.json({ ok: true });
+}));
+
+app.get('/api/owner/workspace', requireOwner, asyncRoute(async (_req, res) => {
+  const { db } = getFirebase();
+  const snap = await workspaceRef(db).get();
+  res.json({ workspace: snap.exists ? cleanWorkspace(snap.data()) : {} });
+}));
+app.put('/api/owner/workspace', requireOwner, asyncRoute(async (req, res) => {
+  const { db } = getFirebase();
+  const workspace = cleanWorkspace(req.body && req.body.workspace);
+  await workspaceRef(db).set({
+    ...workspace, updatedAt: admin.firestore.FieldValue.serverTimestamp()
+  }, { merge: true });
+  res.json({ ok: true });
+}));
+
+app.get('/api/admin/workspace', requireAuth, asyncRoute(async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Этот раздел доступен только администратору.' });
+  const { db } = getFirebase();
+  const [accountSnap, workspaceSnap] = await Promise.all([
+    db.collection('accounts').doc(req.user.sub).get(), workspaceRef(db).get()
+  ]);
+  if (!accountSnap.exists) return res.status(401).json({ error: 'Аккаунт не найден.' });
+  const account = accountSnap.data();
+  if (!account.active || account.banned || account.dismissed) return res.status(403).json({ error: 'Доступ к аккаунту ограничен.' });
+  const shared = workspaceSnap.exists ? workspaceSnap.data() : {};
+  const tag = normalizeTag(account.tag);
+  const owns = d => d && (
+    String(d.adminId || '') === req.user.sub ||
+    normalizeTag(d.adminTag || '') === tag ||
+    normalizeTag(d.admin_id || '') === tag
+  );
+  res.json({
+    dialogs: (Array.isArray(shared.dialogs) ? shared.dialogs : []).filter(owns),
+    rests: (Array.isArray(shared.rests) ? shared.rests : []).filter(x => x && String(x.adminId) === req.user.sub),
+    reviews: (Array.isArray(shared.reviews) ? shared.reviews : []).filter(x => x && String(x.adminId) === req.user.sub),
+    adminWork: shared.adminWork && shared.adminWork[req.user.sub] ? { [req.user.sub]: shared.adminWork[req.user.sub] } : {},
+    norms: shared.norms && shared.norms[req.user.sub] ? { [req.user.sub]: shared.norms[req.user.sub] } : {}
+  });
+}));
+app.put('/api/admin/workspace', requireAuth, asyncRoute(async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Этот раздел доступен только администратору.' });
+  const { db } = getFirebase();
+  const accountSnap = await db.collection('accounts').doc(req.user.sub).get();
+  if (!accountSnap.exists) return res.status(401).json({ error: 'Аккаунт не найден.' });
+  const account = accountSnap.data();
+  if (!account.active || account.banned || account.dismissed) return res.status(403).json({ error: 'Доступ к аккаунту ограничен.' });
+  const ref = workspaceRef(db);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const shared = snap.exists ? snap.data() : {};
+    const dialogs = Array.isArray(shared.dialogs) ? shared.dialogs.slice() : [];
+    const tag = normalizeTag(account.tag);
+    const owns = d => d && (
+      String(d.adminId || '') === req.user.sub ||
+      normalizeTag(d.adminTag || '') === tag ||
+      normalizeTag(d.admin_id || '') === tag
+    );
+    for (const raw of (Array.isArray(req.body && req.body.dialogs) ? req.body.dialogs : []).slice(-250)) {
+      if (!raw || !raw.id) continue;
+      const index = dialogs.findIndex(d => d && String(d.id) === String(raw.id) && owns(d));
+      if (index < 0) continue;
+      const current = dialogs[index];
+      const known = new Set((Array.isArray(current.messages) ? current.messages : []).map(m => String(m && m.id || '')));
+      const appended = (Array.isArray(raw.messages) ? raw.messages : []).filter(m =>
+        m && m.role === 'admin' && m.id && !known.has(String(m.id))
+      ).slice(-200).map(m => ({
+        id: safeText(m.id, 160), role: 'admin', sender: safeText(account.name, 80) || 'Администратор',
+        text: safeText(m.text, 1500), at: safeText(m.at, 80),
+        attachments: Array.isArray(m.attachments) ? m.attachments.slice(0, 8).map(a => ({
+          id: safeText(a && a.id, 160), name: safeText(a && a.name, 160),
+          type: safeText(a && a.type, 120), size: Math.max(0, Number(a && a.size) || 0),
+          kind: safeText(a && a.kind, 20)
+        })) : []
+      }));
+      current.messages = (Array.isArray(current.messages) ? current.messages : []).concat(appended).slice(-300);
+      current.updatedAt = new Date().toISOString();
+      dialogs[index] = current;
+    }
+    const adminWork = Object.assign({}, shared.adminWork || {});
+    if (req.body && req.body.adminWork && typeof req.body.adminWork === 'object') {
+      adminWork[req.user.sub] = jsonClone(req.body.adminWork, {});
+    }
+    const rests = Array.isArray(shared.rests) ? shared.rests.slice() : [];
+    for (const raw of (Array.isArray(req.body && req.body.rests) ? req.body.rests : []).slice(-100)) {
+      if (!raw || !raw.id || rests.some(x => x && x.id === raw.id)) continue;
+      rests.push({
+        id: safeText(raw.id, 160), adminId: req.user.sub,
+        date: safeText(raw.date || raw.period, 32), period: safeText(raw.period || raw.date, 32),
+        reason: safeText(raw.reason, 700), createdAt: safeText(raw.createdAt, 80) || new Date().toISOString(),
+        status: 'pending'
+      });
+    }
+    tx.set(ref, {
+      dialogs: dialogs.slice(-500), rests: rests.slice(-500),
+      adminWork: adminWork, updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
+  res.json({ ok: true });
+}));
+
 app.post('/api/auth/bootstrap-owner', bootstrapLimit, asyncRoute(async (req, res) => {
   const expectedSecret = process.env.OWNER_BOOTSTRAP_SECRET || '';
   const supplied = String(req.headers['x-owner-bootstrap-secret'] || '');
