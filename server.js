@@ -633,8 +633,18 @@ app.post('/api/owner/admins', requireOwner, asyncRoute(async (req, res) => {
 app.patch('/api/owner/accounts/:uid/status', requireOwner, asyncRoute(async (req, res) => {
   const uid = safeText(req.params.uid, 128);
   const updates = {};
-  ['active', 'banned', 'dismissed', 'warnings', 'normMessagesTarget', 'normUsersTarget', 'normMessagesDone', 'normUsersDone'].forEach(key => {
+  ['active', 'banned', 'dismissed'].forEach(key => {
     if (typeof req.body[key] === 'boolean') updates[key] = req.body[key];
+  });
+  if (Array.isArray(req.body.warnings)) {
+    updates.warnings = req.body.warnings.slice(0, 30).map(w => ({
+      reason: safeText(w && w.reason, 500), at: safeText(w && w.at, 80), by: safeText(w && w.by, 80)
+    }));
+  }
+  ['normMessagesTarget', 'normUsersTarget', 'normMessagesDone', 'normUsersDone'].forEach(key => {
+    if (Number.isFinite(Number(req.body[key])) && req.body[key] !== '') {
+      updates[key] = Math.max(0, Math.min(1000000, Number(req.body[key])));
+    }
   });
   if (!Object.keys(updates).length) return res.status(400).json({ error: 'Нет изменений.' });
   const { auth, db } = getFirebase();
