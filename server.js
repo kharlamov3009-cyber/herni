@@ -583,7 +583,7 @@ app.post('/api/auth/logout', (_req, res) => {
 
 app.get('/api/owner/accounts', requireOwner, asyncRoute(async (_req, res) => {
   const { db } = getFirebase();
-  const snapshot = await db.collection('accounts').orderBy('createdAt', 'desc').limit(250).get();
+  const snapshot = await db.collection('accounts').where('role', '==', 'admin').limit(250).get();
   const accounts = snapshot.docs.map(doc => {
     const x = doc.data();
     return {
