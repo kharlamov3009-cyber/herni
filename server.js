@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const fs = require('node:fs');
 const crypto = require('node:crypto');
 const express = require('express');
 const helmet = require('helmet');
@@ -46,6 +47,38 @@ function getFirebase() {
         throw e;
       }
       if (!serviceAccount.project_id) serviceAccount.project_id = PROJECT_ID;
+      credential = admin.credential.cert(serviceAccount);
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+      const credentialPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+      let serviceAccount;
+      try {
+        serviceAccount = JSON.parse(fs.readFileSync(credentialPath, 'utf8'));
+      } catch (error) {
+        const e = new Error(error && error.code === 'ENOENT'
+          ? 'Firebase Secret File not found at GOOGLE_APPLICATION_CREDENTIALS path.'
+          : 'Firebase Secret File is not valid JSON.');
+        e.code = error && error.code === 'ENOENT'
+          ? 'FIREBASE_SECRET_FILE_NOT_FOUND'
+          : 'FIREBASE_SECRET_FILE_INVALID';
+        throw e;
+      }
+      if (!serviceAccount || serviceAccount.type !== 'service_account') {
+        const e = new Error('Firebase key must be a service account JSON file.');
+        e.code = 'FIREBASE_SERVICE_ACCOUNT_TYPE_INVALID';
+        throw e;
+      }
+      if (serviceAccount.project_id !== PROJECT_ID) {
+        const e = new Error('Firebase key project_id does not match FIREBASE_PROJECT_ID.');
+        e.code = 'FIREBASE_PROJECT_MISMATCH';
+        throw e;
+      }
+      if (typeof serviceAccount.client_email !== 'string' ||
+          typeof serviceAccount.private_key !== 'string' ||
+          !serviceAccount.private_key.includes('-----BEGIN PRIVATE KEY-----')) {
+        const e = new Error('Firebase service account JSON is missing client_email or a valid private_key.');
+        e.code = 'FIREBASE_SERVICE_ACCOUNT_FIELDS_INVALID';
+        throw e;
+      }
       credential = admin.credential.cert(serviceAccount);
     } else {
       credential = admin.credential.applicationDefault();
