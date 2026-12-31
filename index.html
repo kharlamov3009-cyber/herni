@@ -2416,6 +2416,12 @@
       return;
     }
     const action = event.target.closest('[data-ks-action]')?.dataset.ksAction;
+    if (action === 'user-login') return userLogin();
+    if (action === 'user-register') return userRegister();
+    if (action === 'user-logout') {
+      try { await apiRequest('/api/auth/logout', { method: 'POST' }); } catch (_) {}
+      serverUser = null; remoteWorkspaceReady = false; activeRole = 'user'; renderUserGate('Ты вышел из аккаунта.'); return;
+    }
     if (action==='record-user-voice') { await toggleVoiceRecording('user'); return; }
     if (action==='record-admin-voice') { await toggleVoiceRecording('admin'); return; }
     const copyIndex = event.target.closest('[data-ks-copy]')?.dataset.ksCopy;
@@ -2464,18 +2470,24 @@
       if (!reason || !reason.trim()) return;
       const s=state.staff.find(x=>x.id===warnId); if(!s)return; ensureAdminFields(s);
       s.warnings.unshift({reason:reason.trim(),at:stamp(),by:'ВЛД'}); s.warnings=s.warnings.slice(0,30);
+      try { await apiRequest('/api/owner/accounts/' + encodeURIComponent(s.id) + '/status', { method:'PATCH', body:{ warnings:s.warnings } }); }
+      catch (error) { return notify(error.message); }
       audit('Выдано предупреждение',`${s.name}: ${reason.trim()}`); persist(); renderOwner(); return;
     }
     if (banId) {
       const s=state.staff.find(x=>x.id===banId); if(!s)return; if(s.role==='Владелец')return notify('Нельзя заблокировать владельца проекта.'); ensureAdminFields(s);
       if(!s.banned && !confirm(`Заблокировать администратора ${s.name}? Его вход в кабинет будет отключён в этой копии сайта.`))return;
       s.banned=!s.banned; if(s.banned)s.active=false; else if(!s.dismissed)s.active=true;
+      try { await apiRequest('/api/owner/accounts/' + encodeURIComponent(s.id) + '/status', { method:'PATCH', body:{ banned:s.banned, active:s.active } }); }
+      catch (error) { s.banned=!s.banned; s.active=!s.banned; return notify(error.message); }
       audit(s.banned?'Администратор заблокирован':'Блокировка администратора снята',s.name); persist(); renderOwner(); return;
     }
     if (dismissId) {
       const s=state.staff.find(x=>x.id===dismissId); if(!s)return; if(s.role==='Владелец')return notify('Нельзя снять владельца проекта с должности.'); ensureAdminFields(s);
       if(!s.dismissed && !confirm(`Снять ${s.name} с должности? Доступ к кабинету будет отключён.`))return;
       s.dismissed=!s.dismissed; if(s.dismissed)s.active=false; else if(!s.banned)s.active=true;
+      try { await apiRequest('/api/owner/accounts/' + encodeURIComponent(s.id) + '/status', { method:'PATCH', body:{ dismissed:s.dismissed, active:s.active } }); }
+      catch (error) { s.dismissed=!s.dismissed; s.active=!s.dismissed && !s.banned; return notify(error.message); }
       audit(s.dismissed?'Администратор снят с должности':'Администратор возвращён в состав',s.name); persist(); renderOwner(); return;
     }
     if (restDecision) {
@@ -2498,7 +2510,10 @@
       const messages=Number(row?.querySelector('[data-norm-messages]')?.value);
       const users=Number(row?.querySelector('[data-norm-users]')?.value);
       if(!Number.isInteger(messages)||messages<1||messages>1000000||!Number.isInteger(users)||users<1||users>100000)return notify('Норма: от 1 до 1 000 000 сообщений и от 1 до 100 000 пользователей.');
-      s.normMessagesTarget=messages; s.normUsersTarget=users; persist(); audit('Изменена норма администратора',`${tagLabel(s.tag)}: ${messages} сообщений / ${users} пользователей`); renderOwner(); notify('Норма администратора сохранена.'); return;
+      s.normMessagesTarget=messages; s.normUsersTarget=users;
+      try { await apiRequest('/api/owner/accounts/' + encodeURIComponent(s.id) + '/status', { method:'PATCH', body:{ normMessagesTarget:messages, normUsersTarget:users } }); }
+      catch (error) { return notify(error.message); }
+      persist(); audit('Изменена норма администратора',`${tagLabel(s.tag)}: ${messages} сообщений / ${users} пользователей`); renderOwner(); notify('Норма администратора сохранена в Firebase.'); return;
     }
     if (spamWordRemove !== undefined) {
       state.antiSpam.keywords.splice(Number(spamWordRemove),1); persist(); renderOwner(); return;
@@ -2598,7 +2613,12 @@
       state.user = fresh().user; userTab='profile'; persist(); audit('Очищены личные данные','кабинет пользователя'); renderUser(); return;
     }
     if (action === 'admin-login') return adminLogin();
-    if (action === 'admin-logout') { audit('Выход администратора', activeAdmin || ''); activeAdmin=null; adminDialogDetail=null; adminTab='norm'; renderAdminGate(); return; }
+    if (action === 'admin-logout') {
+      try { await apiRequest('/api/auth/logout', { method: 'POST' }); } catch (_) {}
+      audit('Выход администратора', activeAdmin || '');
+      serverUser = null; remoteWorkspaceReady = false; activeAdmin=null; adminDialogDetail=null; adminTab='norm';
+      renderAdminGate('Ты вышел из рабочего аккаунта.'); return;
+    }
     if (action === 'toggle-duty') {
       const work=adminWork(); work.onDuty = !work.onDuty;
       audit(work.onDuty?'Администратор отметил выход на смену':'Администратор завершил смену', activeAdmin || ''); persist(); renderAdmin(); return;
@@ -2611,7 +2631,7 @@
     if (action === 'save-incident') {
       const text=$('ksIncidentText')?.value.trim(); if (!text) return notify('Добавь краткое описание события.');
       const work=adminWork(); work.incidents.unshift({type:$('ksIncidentType').value,text,by:activeAdmin,at:stamp()}); work.incidents=work.incidents.slice(0,50);
-      audit('Добавлена внутренняя запись', $('ksIncidentType').value); persist(); renderAdmin(); notify('Запись сохранена локально.'); return;
+      audit('Добавлена внутренняя запись', $('ksIncidentType').value); persist(); renderAdmin(); notify('Запись сохранена в общей базе.'); return;
     }
     if (action === 'submit-review') {
       const adminId=state.user.selectedAdminId; const text=$('ksReviewText')?.value.trim(); const rating=Number($('ksReviewRating')?.value||5);
@@ -2643,7 +2663,7 @@
     if (action === 'antispam-save') {
       const burst=Number($('ksSpamBurst')?.value), windowSec=Number($('ksSpamWindow')?.value), duplicates=Number($('ksSpamDuplicates')?.value), muteMinutes=Number($('ksSpamMute')?.value);
       if(!Number.isInteger(burst)||burst<2||burst>100||!Number.isInteger(windowSec)||windowSec<1||windowSec>600||!Number.isInteger(duplicates)||duplicates<2||duplicates>30||!Number.isInteger(muteMinutes)||muteMinutes<1||muteMinutes>10080)return notify('Проверь диапазоны параметров антиспама.');
-      Object.assign(state.antiSpam,{burst,windowSec,duplicates,muteMinutes}); audit('Сохранены настройки антиспама',`${burst}/${windowSec}s · дублей ${duplicates} · мут ${muteMinutes}m`); persist(); renderOwner(); notify('Параметры сохранены локально.'); return;
+      Object.assign(state.antiSpam,{burst,windowSec,duplicates,muteMinutes}); audit('Сохранены настройки антиспама',`${burst}/${windowSec}s · дублей ${duplicates} · мут ${muteMinutes}m`); persist(); renderOwner(); notify('Параметры сохранены в общей базе.'); return;
     }
     if (action === 'antispam-add-word') {
       const word=$('ksSpamWord')?.value.trim(); if(!word)return notify('Введи слово или фразу.');
@@ -2652,43 +2672,61 @@
     }
     if (action === 'owner-setup') return ownerSetup();
     if (action === 'owner-login') return ownerLogin();
-    if (action === 'owner-logout') { audit('Выход ВЛД',''); activeRole='owner'; renderOwnerGate(); return; }
+    if (action === 'owner-logout') {
+      try { await apiRequest('/api/auth/logout', { method: 'POST' }); } catch (_) {}
+      audit('Выход ВЛД',''); serverUser = null; remoteWorkspaceReady = false; activeRole='owner';
+      renderOwnerGate('Ты вышел из аккаунта владельца.'); return;
+    }
     if (action === 'add-staff') {
-      const tagInput=$('ksNewStaffName').value.trim(); const pass=$('ksNewStaffPass').value;
+      const tagInput=$('ksNewStaffName')?.value.trim() || '';
+      const pass=$('ksNewStaffPass')?.value || '';
       const category=$('ksNewStaffCategory')?.value;
       const normalized=normalizeTag(tagInput);
-      if (!validTag(tagInput)) return notify('Укажи тег из 2–32 букв или цифр. Кириллица разрешена; можно использовать точку, дефис и _.');
-      if (pass.length<4) return notify('Пароль администратора должен содержать минимум 4 символа.');
+      if (!validTag(tagInput)) return notify('Укажи тег из 2–32 букв или цифр. Кириллица разрешена.');
+      if (pass.length<10) return notify('Пароль администратора должен содержать минимум 10 символов.');
       if (!['Общение','Поддержка','Универсал'].includes(category)) return notify('Выбери категорию администратора.');
       const existing=state.staff.find(x=>normalizeTag(x.tag || x.login || '')===normalized);
-      if (existing?.credential) return notify(`Тег ${tagLabel(normalized)} уже используется рабочим аккаунтом. Выбери другой тег.`);
-      if (existing && (existing.banned || existing.dismissed)) return notify('Сначала сними бан или верни сотрудника в состав.');
-      if (existing?.role==='Владелец') return notify('Для владельца не создаётся отдельный вход администратора.');
-      const credential=await passwordRecord(pass);
-      const perms={shift:true,handover:true,incidents:true};
+      if (existing?.credential && existing.active && !existing.banned && !existing.dismissed) return notify(`Тег ${tagLabel(normalized)} уже используется. Выбери другой тег.`);
       const displayName=tagLabel(tagInput);
-      if(existing){ existing.credential=credential; existing.active=true; existing.category=category; existing.tag=normalized; existing.login=normalized; existing.name=displayName; existing.perms=perms; audit('Выдан доступ рабочему аккаунту',`${displayName} · категория: ${category}`); }
-      else {
-        const internalId=`staff:${normalized}`;
-        state.staff.push({id:internalId,tag:normalized,login:normalized,name:displayName,role:'Администратор',category,credential,active:true,banned:false,dismissed:false,coreMember:false,warnings:[],normMessagesTarget:300,normUsersTarget:5,normMessagesDone:0,normUsersDone:0,createdAt:stamp(),perms});
-        audit('Создан отдельный аккаунт администратора',`${displayName} · тег: ${tagLabel(normalized)} · категория: ${category}`);
-      }
-      persist(); renderOwner(); notify(`Доступ создан для ${displayName}.`); return;
+      try {
+        const result = await apiRequest('/api/owner/admins', {
+          method: 'POST',
+          body: { tag: normalized, name: displayName, password: pass, category: category }
+        });
+        const account = remoteStaff(result.account);
+        const oldIndex = state.staff.findIndex(x => x.id === account.id);
+        if (oldIndex >= 0) state.staff[oldIndex] = account; else state.staff.push(account);
+        audit('Создан аккаунт администратора', displayName + ' · категория: ' + category);
+        persist(); renderOwner(); notify('Аккаунт создан. Передай тег и пароль администратору безопасным способом.');
+      } catch (error) { notify(error.message); }
+      return;
     }
     if (staffToggle) {
       const s=state.staff.find(x=>x.id===staffToggle); if (!s) return;
-      s.active=!s.active; audit(s.active?'Восстановлен доступ администратора':'Отключён доступ администратора',s.name); persist(); renderOwner(); return;
+      s.active=!s.active;
+      try { await apiRequest('/api/owner/accounts/' + encodeURIComponent(s.id) + '/status', { method:'PATCH', body:{ active:s.active } }); }
+      catch (error) { s.active=!s.active; return notify(error.message); }
+      audit(s.active?'Восстановлен доступ администратора':'Отключён доступ администратора',s.name);
+      persist(); renderOwner(); return;
     }
     if (staffReset) {
       const s=state.staff.find(x=>x.id===staffReset); if (!s) return;
-      const temporary=randomCode()+'-K9'; s.credential=await passwordRecord(temporary);
-      audit('Сброшен пароль администратора',s.name); persist();
-      renderOwner(); notify(`Новый временный пароль для ${s.name}: ${temporary} — сохрани его сейчас.`); return;
+      try {
+        const result = await apiRequest('/api/owner/accounts/' + encodeURIComponent(s.id) + '/reset-password', { method:'POST' });
+        audit('Сброшен пароль администратора',s.name);
+        notify('Новый временный пароль для ' + s.name + ': ' + result.temporaryPassword + ' — скопируй и передай лично.');
+      } catch (error) { notify(error.message); }
+      return;
     }
     if (staffRemove) {
       const s=state.staff.find(x=>x.id===staffRemove); if (!s) return;
-      if (!confirm(`Удалить доступ ${s.name}?`)) return;
-      state.staff=state.staff.filter(x=>x.id!==staffRemove); audit('Удалён доступ администратора',s.name); persist(); renderOwner(); return;
+      if (!confirm('Отключить аккаунт ' + s.name + '?')) return;
+      try {
+        await apiRequest('/api/owner/accounts/' + encodeURIComponent(s.id) + '/status', { method:'PATCH', body:{ dismissed:true, active:false } });
+        s.dismissed=true; s.active=false; audit('Отключён аккаунт администратора',s.name);
+        persist(); renderOwner();
+      } catch (error) { notify(error.message); }
+      return;
     }
     if (action === 'toggle-pause') {
       state.system.pauseIntake=!state.system.pauseIntake; audit('Изменён флажок техпаузы',state.system.pauseIntake?'включён':'выключен'); persist(); renderOwner(); return;
