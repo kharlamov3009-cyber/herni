@@ -259,7 +259,7 @@ app.post('/api/auth/register-user', loginLimit, asyncRoute(async (req, res) => {
     await db.collection('accounts').doc(created.uid).create({
       uid: created.uid, tag: tag, normalizedTag: normalizedTag, name: name,
       role: 'user', category: '', active: true, banned: false, dismissed: false,
-      salt: salt, passwordHash: hashPassword(password, salt),
+      salt: salt, passwordHash: hashPassword(password, salt).toString('hex'),
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
@@ -590,7 +590,9 @@ app.get('/api/owner/accounts', requireOwner, asyncRoute(async (_req, res) => {
       category: x.category || '', active: Boolean(x.active),
       banned: Boolean(x.banned), dismissed: Boolean(x.dismissed),
       normMessagesTarget: Number(x.normMessagesTarget || 300),
-      normUsersTarget: Number(x.normUsersTarget || 5)
+      normUsersTarget: Number(x.normUsersTarget || 5),
+      normMessagesDone: Number(x.normMessagesDone || 0), normUsersDone: Number(x.normUsersDone || 0),
+      warnings: Array.isArray(x.warnings) ? x.warnings : []
     };
   });
   res.json({ accounts: accounts });
@@ -631,7 +633,7 @@ app.post('/api/owner/admins', requireOwner, asyncRoute(async (req, res) => {
 app.patch('/api/owner/accounts/:uid/status', requireOwner, asyncRoute(async (req, res) => {
   const uid = safeText(req.params.uid, 128);
   const updates = {};
-  ['active', 'banned', 'dismissed'].forEach(key => {
+  ['active', 'banned', 'dismissed', 'warnings', 'normMessagesTarget', 'normUsersTarget', 'normMessagesDone', 'normUsersDone'].forEach(key => {
     if (typeof req.body[key] === 'boolean') updates[key] = req.body[key];
   });
   if (!Object.keys(updates).length) return res.status(400).json({ error: 'Нет изменений.' });
