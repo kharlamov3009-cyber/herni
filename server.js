@@ -302,7 +302,16 @@ app.patch('/api/owner/accounts/:uid/status', requireOwner, asyncRoute(async (req
 app.get('/', (_req, res) => res.sendFile(path.join(ROOT, 'index.html')));
 app.get('/index.html', (_req, res) => res.sendFile(path.join(ROOT, 'index.html')));
 app.get('/mobile.css', (_req, res) => res.sendFile(path.join(ROOT, 'mobile.css')));
-app.get('/games.html', (_req, res) => res.sendFile(path.join(ROOT, 'games.html')));
+app.get('/games.html', (_req, res) => {
+  res.sendFile(path.join(ROOT, 'games.html'), error => {
+    if (error && !res.headersSent) {
+      const status = error.statusCode === 404 ? 404 : 500;
+      res.status(status).json({
+        error: status === 404 ? 'Раздел игр пока не подключён.' : 'Не удалось открыть раздел.'
+      });
+    }
+  });
+});
 
 app.use((req, res) => res.status(404).json({ error: 'Маршрут не найден.' }));
 app.use((error, _req, res, _next) => {
@@ -314,6 +323,26 @@ app.use((error, _req, res, _next) => {
   });
 });
 
+async function verifyFirebaseConnection() {
+  if (!firebaseConfigured()) {
+    console.warn('[black-seduction-firebase-check] Firebase Admin credentials are not configured.');
+    return;
+  }
+  try {
+    const { auth, db } = getFirebase();
+    const ownerUid = safeText(process.env.OWNER_FIREBASE_UID, 128);
+    if (ownerUid) await auth.getUser(ownerUid);
+    const settings = await db.collection('system').doc('settings').get();
+    console.log('[black-seduction-firebase-check] Firebase Auth and Firestore reachable; project=' +
+      PROJECT_ID + '; ownerUidVerified=' + Boolean(ownerUid) +
+      '; settingsDocumentExists=' + settings.exists);
+  } catch (error) {
+    const code = safeText(error && (error.code || error.name) || 'unknown', 80);
+    console.error('[black-seduction-firebase-check] Connection failed; code=' + code);
+  }
+}
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log('[black-seduction] listening on 0.0.0.0:' + PORT + '; Firebase Admin configured: ' + firebaseConfigured());
+  void verifyFirebaseConnection();
 });
