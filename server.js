@@ -319,6 +319,7 @@ app.put('/api/user/workspace', requireUser, asyncRoute(async (req, res) => {
       const index = dialogs.findIndex(x => x && String(x.id) === id && x.userUid === uid);
       if (index < 0) {
         const adminUid = safeText(raw.adminId, 128);
+        if (!adminUid) continue;
         const adminSnap = await tx.get(db.collection('accounts').doc(adminUid));
         if (!adminSnap.exists) continue;
         const adminData = adminSnap.data();
@@ -661,6 +662,23 @@ app.patch('/api/owner/accounts/:uid/status', requireOwner, asyncRoute(async (req
     dismissed: updates.dismissed === undefined ? Boolean(old.dismissed) : updates.dismissed
   });
   res.json({ ok: true });
+}));
+
+app.post('/api/owner/accounts/:uid/reset-password', requireOwner, asyncRoute(async (req, res) => {
+  const uid = safeText(req.params.uid, 128);
+  const { db } = getFirebase();
+  const ref = db.collection('accounts').doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) return res.status(404).json({ error: 'Аккаунт не найден.' });
+  const account = snap.data();
+  if (account.role !== 'admin') return res.status(403).json({ error: 'Сбросить можно только пароль администратора.' });
+  const temporaryPassword = crypto.randomBytes(12).toString('base64url') + 'A9!';
+  const salt = crypto.randomBytes(16).toString('hex');
+  await ref.update({
+    salt: salt, passwordHash: hashPassword(temporaryPassword, salt).toString('hex'),
+    updatedAt: admin.firestore.FieldValue.serverTimestamp()
+  });
+  res.json({ ok: true, temporaryPassword: temporaryPassword });
 }));
 
 // Serve only the public website files; backend source and configuration stay private.
