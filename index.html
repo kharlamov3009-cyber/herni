@@ -1306,6 +1306,148 @@
   let activeAdmin = null;
   let userTab = 'profile';
 
+  let serverUser = null;
+  let ownerBootstrapAvailable = false;
+  let remoteWorkspaceReady = false;
+  let remoteSyncTimer = null;
+  let remoteSyncBusy = false;
+  let remoteSyncQueued = false;
+
+  async function apiRequest(url, options={}) {
+    const headers = Object.assign({}, options.headers || {});
+    const config = { method: options.method || 'GET', credentials: 'same-origin', headers: headers };
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      config.body = JSON.stringify(options.body);
+    }
+    const response = await fetch(url, config);
+    let data = {};
+    try { data = await response.json(); } catch (_) {}
+    if (!response.ok) throw new Error(data.error || ('Ошибка сервера: ' + response.status));
+    return data;
+  }
+  function remoteStaff(account) {
+    return {
+      id: String(account.uid || account.id), tag: normalizeTag(account.tag), login: normalizeTag(account.tag),
+      name: String(account.name || account.tag || 'Администратор'),
+      role: account.role === 'owner' ? 'Владелец' : 'Администратор',
+      category: account.category || 'Универсал',
+      credential: { serverManaged: true }, active: !!account.active, banned: !!account.banned,
+      dismissed: !!account.dismissed, warnings: Array.isArray(account.warnings) ? account.warnings : [],
+      normMessagesTarget: Number(account.normMessagesTarget || 300),
+      normUsersTarget: Number(account.normUsersTarget || 5),
+      normMessagesDone: Number(account.normMessagesDone || 0),
+      normUsersDone: Number(account.normUsersDone || 0),
+      perms: { shift: true, handover: true, incidents: true }
+    };
+  }
+  async function loadCloudWorkspace(role) {
+    remoteWorkspaceReady = false;
+    if (role === 'owner') {
+      const [accountsResult, workspaceResult] = await Promise.all([
+        apiRequest('/api/owner/accounts'),
+        apiRequest('/api/owner/workspace')
+      ]);
+      state.staff = (accountsResult.accounts || []).map(remoteStaff);
+      state.staff.unshift(remoteStaff({
+        uid: serverUser.uid, tag: serverUser.tag, name: serverUser.name || 'Владелец',
+        role: 'owner', category: 'Владелец', active: true
+      }));
+      state.ownerTag = serverUser.tag || 'ВЛД';
+      state.owner = { serverManaged: true };
+      const cloud = workspaceResult.workspace || {};
+      ['dialogs','rests','complaints','reviews','norms','antiSpam','adminWork','system','audit','admin'].forEach(key => {
+        if (cloud[key] !== undefined) state[key] = cloud[key];
+      });
+    } else if (role === 'admin') {
+      const [adminsResult, workspaceResult] = await Promise.all([
+        apiRequest('/api/public/admins'),
+        apiRequest('/api/admin/workspace')
+      ]);
+      state.staff = (adminsResult.admins || []).map(remoteStaff);
+      const cloud = workspaceResult || {};
+      state.dialogs = Array.isArray(cloud.dialogs) ? cloud.dialogs : [];
+      state.rests = Array.isArray(cloud.rests) ? cloud.rests : [];
+      state.reviews = Array.isArray(cloud.reviews) ? cloud.reviews : [];
+      state.adminWork = Object.assign({}, state.adminWork || {}, cloud.adminWork || {});
+      state.norms = Object.assign({}, state.norms || {}, cloud.norms || {});
+      activeAdmin = serverUser.uid;
+    } else if (role === 'user') {
+      const [adminsResult, workspaceResult] = await Promise.all([
+        apiRequest('/api/public/admins'),
+        apiRequest('/api/user/workspace')
+      ]);
+      state.staff = (adminsResult.admins || []).map(remoteStaff);
+      const cloud = workspaceResult || {};
+      state.user = Object.assign({}, fresh().user, cloud.profile || {});
+      state.dialogs = Array.isArray(cloud.dialogs) ? cloud.dialogs : [];
+      state.reviews = Array.isArray(cloud.reviews) ? cloud.reviews : [];
+      state.complaints = Array.isArray(cloud.complaints) ? cloud.complaints : [];
+    }
+    remoteWorkspaceReady = true;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+  }
+  function scheduleRemoteSync() {
+    if (!serverUser || !remoteWorkspaceReady) return;
+    if (remoteSyncTimer) clearTimeout(remoteSyncTimer);
+    remoteSyncTimer = setTimeout(() => { void syncRemoteWorkspace(); }, 650);
+  }
+  async function syncRemoteWorkspace() {
+    if (!serverUser || !remoteWorkspaceReady) return;
+    if (remoteSyncBusy) { remoteSyncQueued = true; return; }
+    remoteSyncBusy = true;
+    try {
+      if (serverUser.role === 'owner') {
+        const workspaceData = {};
+        ['dialogs','rests','complaints','reviews','norms','antiSpam','adminWork','system','audit','admin'].forEach(key => {
+          workspaceData[key] = state[key];
+        });
+        await apiRequest('/api/owner/workspace', { method: 'PUT', body: { workspace: workspaceData } });
+      } else if (serverUser.role === 'admin') {
+        const tag = normalizeTag(serverUser.tag);
+        const dialogs = state.dialogs.filter(d =>
+          String(d.adminId || '') === serverUser.uid ||
+          normalizeTag(d.adminTag || '') === tag ||
+          normalizeTag(d.admin_id || '') === tag
+        );
+        await apiRequest('/api/admin/workspace', {
+          method: 'PUT',
+          body: {
+            dialogs: dialogs,
+            rests: state.rests.filter(r => String(r.adminId || '') === serverUser.uid),
+            adminWork: state.adminWork[serverUser.uid] || {}
+          }
+        });
+      } else if (serverUser.role === 'user') {
+        await apiRequest('/api/user/workspace', {
+          method: 'PUT',
+          body: {
+            profile: state.user,
+            dialogs: state.dialogs.filter(d => String(d.userUid || '') === serverUser.uid),
+            reviews: state.reviews,
+            complaints: state.complaints
+          }
+        });
+      }
+    } catch (error) {
+      notify('Не удалось синхронизировать данные с сервером: ' + error.message);
+    } finally {
+      remoteSyncBusy = false;
+      if (remoteSyncQueued) {
+        remoteSyncQueued = false;
+        scheduleRemoteSync();
+      }
+    }
+  }
+  async function finishServerLogin(user, role) {
+    if (!user || user.role !== role) throw new Error('Эта учётная запись не имеет доступа к выбранному кабинету.');
+    serverUser = user;
+    await loadCloudWorkspace(role);
+    if (role === 'owner') renderOwner();
+    else if (role === 'admin') { activeAdmin = user.uid; adminTab = 'norm'; adminDialogDetail = null; renderAdmin(); }
+    else if (role === 'user') { userTab = 'profile'; renderUser(); }
+  }
+
   function load() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -1355,7 +1497,7 @@
     } catch (_) { return fresh(); }
   }
   function persist() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); return true; }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); scheduleRemoteSync(); return true; }
     catch (_) { notify('Не удалось сохранить: возможно, заполнено хранилище браузера.'); return false; }
   }
   function notify(message) {
@@ -1797,7 +1939,7 @@
     workspace.querySelectorAll('[data-ks-workspace-role]').forEach(btn => btn.classList.toggle('active', btn.dataset.ksWorkspaceRole === role));
   }
   let workspaceReturnY = 0;
-  function setRole(role) {
+  async function setRole(role) {
     if (!roleMeta[role]) return;
     if (role !== 'admin') activeAdmin = null;
     if (workspace.hidden) workspaceReturnY = window.scrollY || window.pageYOffset || 0;
@@ -1808,13 +1950,36 @@
     document.body.style.overflow = '';
     portal.hidden = false;
     updateWorkspaceRole(role);
-    const title = roleMeta[role].title;
     $('ksPortalKicker').textContent = role === 'panels' ? 'ВЫБОР КАБИНЕТА' : role === 'user' ? 'ЛИЧНОЕ ПРОСТРАНСТВО' : role === 'admin' ? 'РАБОЧЕЕ МЕСТО' : 'УПРАВЛЕНИЕ ПРОЕКТОМ';
-    $('ksPortalTitle').textContent = title;
-    if (role === 'panels') renderPanelSelector();
-    else if (role === 'user') renderUser();
-    else if (role === 'admin') renderAdminGate();
-    else renderOwnerGate();
+    $('ksPortalTitle').textContent = roleMeta[role].title;
+    remoteWorkspaceReady = false;
+    if (role === 'panels') {
+      serverUser = null; renderPanelSelector();
+    } else {
+      try {
+        const session = await apiRequest('/api/auth/me');
+        if (session.user && session.user.role === role) {
+          await finishServerLogin(session.user, role);
+        } else {
+          serverUser = null;
+          if (role === 'user') renderUserGate();
+          else if (role === 'admin') renderAdminGate();
+          else {
+            const status = await apiRequest('/api/auth/bootstrap-status');
+            ownerBootstrapAvailable = !status.ownerExists;
+            renderOwnerGate();
+          }
+        }
+      } catch (error) {
+        serverUser = null;
+        if (role === 'user') renderUserGate(error.message);
+        else if (role === 'admin') renderAdminGate(error.message);
+        else {
+          ownerBootstrapAvailable = false;
+          renderOwnerGate('Не удалось проверить подключение: ' + error.message);
+        }
+      }
+    }
     workspace.scrollTop = 0;
     workspaceStage.scrollTop = 0;
     requestAnimationFrame(() => workspace.scrollIntoView({behavior:'smooth',block:'start'}));
@@ -1976,18 +2141,51 @@
       <div class="ks-actions"><button class="ks-btn" type="button" data-ks-action="save-user">Сохранить</button><button class="ks-btn secondary" type="button" data-ks-action="export-user">Экспорт данных</button></div>
       <div class="ks-actions"><button class="ks-btn danger" type="button" data-ks-action="clear-user">Очистить личные данные</button></div>`;
   }
+  function renderUserGate(message='') {
+    portalBody.innerHTML = `
+      <p>Войди в личный кабинет или создай аккаунт. Профиль и обращения будут привязаны к нему и сохраняться в общей базе.</p>
+      <div class="ks-field"><label for="ksUserTag">Тег аккаунта</label><input id="ksUserTag" maxlength="33" autocomplete="username" placeholder="#твой_тег"></div>
+      <div class="ks-field"><label for="ksUserName">Имя в профиле (для регистрации)</label><input id="ksUserName" maxlength="80" autocomplete="name" placeholder="Как к тебе обращаться"></div>
+      <div class="ks-field"><label for="ksUserPass">Пароль (минимум 10 символов)</label><input id="ksUserPass" type="password" maxlength="200" autocomplete="current-password" placeholder="Пароль аккаунта"></div>
+      <div class="ks-actions"><button class="ks-btn" type="button" data-ks-action="user-login">Войти</button><button class="ks-btn secondary" type="button" data-ks-action="user-register">Создать аккаунт</button></div>
+      ${message?`<p class="ks-note">${esc(message)}</p>`:''}
+    `;
+  }
+  async function userLogin() {
+    const tag = normalizeTag($('ksUserTag')?.value || '');
+    const password = $('ksUserPass')?.value || '';
+    if (!validTag(tag) || !password) return renderUserGate('Укажи тег и пароль.');
+    try {
+      const result = await apiRequest('/api/auth/login', { method: 'POST', body: { tag: tag, password: password } });
+      await finishServerLogin(result.user, 'user');
+    } catch (error) { renderUserGate(error.message); }
+  }
+  async function userRegister() {
+    const tag = normalizeTag($('ksUserTag')?.value || '');
+    const name = $('ksUserName')?.value.trim() || '';
+    const password = $('ksUserPass')?.value || '';
+    if (!validTag(tag)) return renderUserGate('Тег должен содержать 2–32 буквы или цифры.');
+    if (!name) return renderUserGate('Укажи имя профиля.');
+    if (password.length < 10) return renderUserGate('Пароль должен содержать минимум 10 символов.');
+    try {
+      const result = await apiRequest('/api/auth/register-user', { method: 'POST', body: { tag: tag, name: name, password: password } });
+      await finishServerLogin(result.user, 'user');
+      notify('Аккаунт создан. Теперь профиль сохраняется в Firebase.');
+    } catch (error) { renderUserGate(error.message); }
+  }
   function renderUser() {
+    const sessionBar = `<div class="ks-actions"><span class="ks-note">Аккаунт ${esc(tagLabel(serverUser?.tag || ''))}</span><button class="ks-btn danger" type="button" data-ks-action="user-logout">Выйти</button></div>`;
     if(userTab==='chat') {
-      portalBody.innerHTML = `<div class="ks-user-content">${renderUserChat()}</div>`;
+      portalBody.innerHTML = `${sessionBar}<div class="ks-user-content">${renderUserChat()}</div>`;
       requestAnimationFrame(()=>{ const box=$('ksUserChatMessages'); if(box)box.scrollTop=box.scrollHeight; hydrateChatAttachments(portalBody); });
       return;
     }
     if(userTab==='postchat') {
-      portalBody.innerHTML = `<div class="ks-user-content">${renderUserPostChatReview()}</div>`;
+      portalBody.innerHTML = `${sessionBar}<div class="ks-user-content">${renderUserPostChatReview()}</div>`;
       return;
     }
     const content = userTab==='profile' ? renderUserProfile() : userTab==='tasks' ? userTasks() : userTab==='feedback' ? renderUserFeedback() : userTab==='settings' ? renderUserSettings() : renderUserContact();
-    portalBody.innerHTML = `${userTabs()}<div class="ks-user-content">${content}</div>`;
+    portalBody.innerHTML = `${sessionBar}${userTabs()}<div class="ks-user-content">${content}</div>`;
   }
   function saveUserAlias() {
     const alias=$('ksAliasRequired')?.value.trim();
@@ -2014,12 +2212,13 @@
 
   // ADMIN: unique working tools — shift presence, handover journal and incident register.
   function renderAdminGate(message='') {
-    if (activeAdmin) return renderAdmin();
+    activeAdmin = null;
     portalBody.innerHTML = `
-      <div class="ks-field"><label for="ksAdminTag">Тег администратора</label><input id="ksAdminTag" maxlength="33" autocomplete="off" placeholder="#котик или #night_cat"></div>
-      <div class="ks-field"><label for="ksAdminPass">Пароль</label><input id="ksAdminPass" type="password" maxlength="80" autocomplete="current-password" placeholder="Пароль доступа"></div>
+      <div class="ks-field"><label for="ksAdminTag">Тег администратора</label><input id="ksAdminTag" maxlength="33" autocomplete="username" placeholder="#твой_тег"></div>
+      <div class="ks-field"><label for="ksAdminPass">Пароль</label><input id="ksAdminPass" type="password" maxlength="200" autocomplete="current-password" placeholder="Пароль от рабочего аккаунта"></div>
       <div class="ks-actions"><button class="ks-btn" type="button" data-ks-action="admin-login">Войти в рабочее место</button></div>
       ${message ? `<p class="ks-note">${esc(message)}</p>` : ''}
+      <p class="ks-note">Вход проверяется сервером. Пароль не хранится в браузере.</p>
       `;
   }
   const adminTabDefs = [
@@ -2113,45 +2312,65 @@
     if(adminTab==='dialogs' && adminDialogDetail!==null) requestAnimationFrame(()=>{const box=$('ksAdminChatMessages');if(box)box.scrollTop=box.scrollHeight;hydrateChatAttachments(portalBody);});
   }
   async function adminLogin() {
-    const tag = normalizeTag($('ksAdminTag').value);
-    const pass = $('ksAdminPass').value;
-    if (!validTag(tag)) return renderAdminGate('Укажи корректный тег: 2–32 буквы/цифры, можно кириллицу, дефис, точку или _.');
-    const item = state.staff.find(x=>normalizeTag(x.tag || x.login || '')===tag && x.credential && x.active && !x.banned && !x.dismissed);
-    if (!item || !(await passwordMatches(pass, item.credential))) { renderAdminGate('Не удалось войти: проверь тег и пароль.'); return; }
-    activeAdmin = item.id; adminTab='norm'; adminDialogDetail=null; audit('Вход администратора', item.name); renderAdmin();
+    const tag = normalizeTag($('ksAdminTag')?.value);
+    const password = $('ksAdminPass')?.value || '';
+    if (!validTag(tag) || !password) return renderAdminGate('Укажи корректный тег и пароль.');
+    try {
+      const result = await apiRequest('/api/auth/login', { method: 'POST', body: { tag: tag, password: password } });
+      await finishServerLogin(result.user, 'admin');
+      audit('Вход администратора', result.user.name || result.user.tag);
+    } catch (error) { renderAdminGate(error.message); }
   }
 
   // OWNER: staff access and permissions, audit trail and local operational snapshot.
   function renderOwnerGate(message='') {
-    if (!state.owner) {
-      portalBody.innerHTML = `<p>Первый запуск: задай тег ВЛД и пароль для этого браузера.</p>
-        <div class="ks-field"><label for="ksOwnerTagInput">Тег ВЛД</label><input id="ksOwnerTagInput" maxlength="33" value="${esc(state.ownerTag || 'ВЛД')}" placeholder="#влд или #имя"></div>
-        <div class="ks-field"><label for="ksOwnerPass">Новый пароль ВЛД (минимум 4 символа)</label><input id="ksOwnerPass" type="password" minlength="4" maxlength="100" autocomplete="new-password" placeholder="Придумай пароль"></div>
-        <div class="ks-field"><label for="ksOwnerPass2">Повтори пароль</label><input id="ksOwnerPass2" type="password" minlength="4" maxlength="100" autocomplete="new-password" placeholder="Повтори пароль"></div>
-        <div class="ks-actions"><button class="ks-btn" type="button" data-ks-action="owner-setup">Создать локальную панель ВЛД</button></div>
+    if (ownerBootstrapAvailable) {
+      portalBody.innerHTML = `<p>Первичная настройка защищённого аккаунта владельца.</p>
+        <div class="ks-field"><label for="ksOwnerTagInput">Тег владельца</label><input id="ksOwnerTagInput" maxlength="33" value="ВЛД" autocomplete="username" placeholder="#влд"></div>
+        <div class="ks-field"><label for="ksOwnerPass">Пароль ВЛД (минимум 10 символов)</label><input id="ksOwnerPass" type="password" minlength="10" maxlength="200" autocomplete="new-password" placeholder="Создай надёжный пароль"></div>
+        <div class="ks-field"><label for="ksOwnerPass2">Повтори пароль</label><input id="ksOwnerPass2" type="password" minlength="10" maxlength="200" autocomplete="new-password" placeholder="Повтори пароль"></div>
+        <div class="ks-field"><label for="ksOwnerBootstrapSecret">Ключ первичной настройки из Render</label><input id="ksOwnerBootstrapSecret" type="password" maxlength="300" autocomplete="off" placeholder="OWNER_BOOTSTRAP_SECRET"></div>
+        <div class="ks-actions"><button class="ks-btn" type="button" data-ks-action="owner-setup">Создать защищённый аккаунт ВЛД</button></div>
         ${message?`<p class="ks-note">${esc(message)}</p>`:''}
-        <p class="ks-note">Это локальная первоначальная настройка. Она не создаёт защищённый серверный аккаунт и действует только в этом браузере.</p>`;
+        <p class="ks-note">Ключ настройки отправляется серверу только для создания первого владельца и не сохраняется в браузере. Перед настройкой замени ранее раскрытый ключ в Render.</p>`;
     } else {
-      portalBody.innerHTML = `<p>Введи пароль владельца, чтобы открыть управление проектом.</p>
-        <div class="ks-field"><label for="ksOwnerLoginPass">Пароль ВЛД</label><input id="ksOwnerLoginPass" type="password" maxlength="100" autocomplete="current-password" placeholder="Пароль владельца"></div>
+      portalBody.innerHTML = `<p>Вход в защищённую панель владельца.</p>
+        <div class="ks-field"><label for="ksOwnerLoginTag">Тег ВЛД</label><input id="ksOwnerLoginTag" maxlength="33" value="ВЛД" autocomplete="username" placeholder="#влд"></div>
+        <div class="ks-field"><label for="ksOwnerLoginPass">Пароль ВЛД</label><input id="ksOwnerLoginPass" type="password" maxlength="200" autocomplete="current-password" placeholder="Пароль владельца"></div>
         <div class="ks-actions"><button class="ks-btn" type="button" data-ks-action="owner-login">Войти в панель ВЛД</button></div>
-        ${message?`<p class="ks-note">${esc(message)}</p>`:''}`;
+        ${message?`<p class="ks-note">${esc(message)}</p>`:''}
+        <p class="ks-note">Вход проверяется сервером через Firebase. Пароль не хранится в браузере.</p>`;
     }
   }
   async function ownerSetup() {
-    const tagRaw=$('ksOwnerTagInput')?.value.trim() || 'ВЛД';
-    const p1=$('ksOwnerPass').value, p2=$('ksOwnerPass2').value;
-    if (!validTag(tagRaw)) return renderOwnerGate('Тег ВЛД: 2–32 буквы/цифры, кириллица разрешена.');
-    if (p1.length<4) return renderOwnerGate('Пароль ВЛД должен содержать минимум 4 символа.');
-    if (p1!==p2) return renderOwnerGate('Пароли не совпадают.');
-    state.ownerTag = tagRaw.replace(/^[@#]+/,'');
-    state.owner = await passwordRecord(p1); persist(); audit('Создана локальная панель ВЛД','первичная настройка');
-    activeRole='owner'; renderOwner();
+    const tag = normalizeTag($('ksOwnerTagInput')?.value || 'ВЛД');
+    const password = $('ksOwnerPass')?.value || '';
+    const confirmPassword = $('ksOwnerPass2')?.value || '';
+    const bootstrapSecret = $('ksOwnerBootstrapSecret')?.value || '';
+    if (!validTag(tag)) return renderOwnerGate('Тег ВЛД: 2–32 буквы или цифры.');
+    if (password.length < 10) return renderOwnerGate('Пароль ВЛД должен содержать минимум 10 символов.');
+    if (password !== confirmPassword) return renderOwnerGate('Пароли не совпадают.');
+    if (bootstrapSecret.length < 24) return renderOwnerGate('Вставь новый OWNER_BOOTSTRAP_SECRET из Render.');
+    try {
+      const result = await apiRequest('/api/auth/bootstrap-owner', {
+        method: 'POST',
+        headers: { 'X-Owner-Bootstrap-Secret': bootstrapSecret },
+        body: { tag: tag, password: password, name: 'Владелец' }
+      });
+      ownerBootstrapAvailable = false;
+      await finishServerLogin(result.user, 'owner');
+      notify('Защищённый аккаунт владельца создан.');
+    } catch (error) { renderOwnerGate(error.message); }
   }
   async function ownerLogin() {
-    const pass=$('ksOwnerLoginPass').value;
-    if (!(await passwordMatches(pass,state.owner))) return renderOwnerGate('Неверный пароль владельца.');
-    activeRole='owner'; audit('Вход ВЛД','успешная авторизация'); renderOwner();
+    const tag = normalizeTag($('ksOwnerLoginTag')?.value || '');
+    const password = $('ksOwnerLoginPass')?.value || '';
+    if (!validTag(tag) || !password) return renderOwnerGate('Укажи тег владельца и пароль.');
+    try {
+      const result = await apiRequest('/api/auth/login', { method: 'POST', body: { tag: tag, password: password } });
+      await finishServerLogin(result.user, 'owner');
+      audit('Вход ВЛД','успешная авторизация');
+    } catch (error) { renderOwnerGate(error.message); }
   }
   function renderOwner() {
     state.staff.forEach(ensureAdminFields);
@@ -2307,8 +2526,8 @@
       const admin=availableAdmins().find(s=>String(s.id)===String(state.user.selectedAdminId));
       if(!admin)return notify('Сначала выбери доступного администратора.');
       const id=`chat-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
-      const dialog={id,title:`${state.user.alias} — ${admin.name}`,userId:state.user.alias,userName:state.user.alias,userAlias:state.user.alias,
-        adminId:admin.id,adminTag:admin.tag||admin.name,category:admin.category,status:'open',source:'kosachi-site',
+      const dialog={id,title:`${state.user.alias} — ${admin.name}`,userId:serverUser?.uid || state.user.alias,userUid:serverUser?.uid || '',userName:state.user.alias,userAlias:state.user.alias,
+        adminId:admin.id,adminTag:admin.tag||admin.name,category:admin.category,status:'open',source:'black-seduction-site',
         createdAt:stamp(),updatedAt:stamp(),messages:[]};
       state.dialogs.push(dialog); state.user.activeDialogId=id; state.user.lastFinishedDialogId='';
       audit('Пользователь начал диалог',`${state.user.alias} → ${admin.name}`); persist(); userTab='chat'; renderUser(); notify('Диалог открыт. Напиши первое сообщение.'); return;
