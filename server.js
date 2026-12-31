@@ -414,10 +414,54 @@ app.get('/api/owner/workspace', requireOwner, asyncRoute(async (_req, res) => {
 }));
 app.put('/api/owner/workspace', requireOwner, asyncRoute(async (req, res) => {
   const { db } = getFirebase();
-  const workspace = cleanWorkspace(req.body && req.body.workspace);
-  await workspaceRef(db).set({
-    ...workspace, updatedAt: admin.firestore.FieldValue.serverTimestamp()
-  }, { merge: true });
+  const incoming = cleanWorkspace(req.body && req.body.workspace);
+  const ref = workspaceRef(db);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const current = snap.exists ? snap.data() : {};
+    const merged = { ...incoming };
+
+    const mergeRecords = (existingRows, incomingRows, mergeMessages) => {
+      const byId = new Map((Array.isArray(existingRows) ? existingRows : [])
+        .filter(x => x && x.id).map(x => [String(x.id), x]));
+      for (const row of (Array.isArray(incomingRows) ? incomingRows : [])) {
+        if (!row || !row.id) continue;
+        const id = String(row.id);
+        const previous = byId.get(id);
+        if (!previous) { byId.set(id, row); continue; }
+        if (!mergeMessages) { byId.set(id, { ...previous, ...row }); continue; }
+        const seen = new Set();
+        const messages = [];
+        for (const message of [
+          ...(Array.isArray(previous.messages) ? previous.messages : []),
+          ...(Array.isArray(row.messages) ? row.messages : [])
+        ]) {
+          const key = String(message && message.id || JSON.stringify(message));
+          if (!seen.has(key)) { seen.add(key); messages.push(message); }
+        }
+        byId.set(id, { ...previous, ...row, messages: messages.slice(-300) });
+      }
+      return Array.from(byId.values());
+    };
+
+    for (const [key, mergeMessages] of [
+      ['dialogs', true], ['rests', false], ['complaints', false], ['reviews', false]
+    ]) {
+      if (incoming[key] !== undefined) {
+        merged[key] = mergeRecords(current[key], incoming[key], mergeMessages).slice(
+          key === 'reviews' ? -1000 : -500
+        );
+      }
+    }
+    for (const key of ['adminWork', 'norms']) {
+      if (incoming[key] && typeof incoming[key] === 'object') {
+        merged[key] = { ...(current[key] || {}), ...incoming[key] };
+      }
+    }
+    tx.set(ref, {
+      ...merged, updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
   res.json({ ok: true });
 }));
 
