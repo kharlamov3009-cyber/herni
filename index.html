@@ -1390,7 +1390,55 @@
   function scheduleRemoteSync() {
     if (!serverUser || !remoteWorkspaceReady) return;
     if (remoteSyncTimer) clearTimeout(remoteSyncTimer);
-    remoteSyncTimer = setTimeout(() => { void syncRemoteWorkspace(); }, 650);
+    remoteSyncTimer = setTimeout(() => {
+      remoteSyncTimer = null;
+      void syncRemoteWorkspace();
+    }, 650);
+  }
+  function mergeRemoteDialogs(localRows, remoteRows) {
+    const local = Array.isArray(localRows) ? localRows : [];
+    const remote = Array.isArray(remoteRows) ? remoteRows : [];
+    const merged = remote.map(cloud => {
+      const current = local.find(item => String(item.id) === String(cloud.id));
+      if (!current) return cloud;
+      const seen = new Set();
+      const messages = [];
+      for (const msg of [...(current.messages || []), ...(cloud.messages || [])]) {
+        const id = String(msg && msg.id || '');
+        const key = id || JSON.stringify(msg);
+        if (!seen.has(key)) { seen.add(key); messages.push(msg); }
+      }
+      return Object.assign({}, current, cloud, { messages: messages.slice(-300) });
+    });
+    const remoteIds = new Set(remote.map(x => String(x.id)));
+    return merged.concat(local.filter(x => !remoteIds.has(String(x.id))));
+  }
+  async function refreshRemoteWorkspace() {
+    if (!serverUser || !remoteWorkspaceReady || remoteSyncBusy || remoteSyncTimer) return;
+    if (!['user','admin'].includes(serverUser.role)) return;
+    try {
+      if (serverUser.role === 'user') {
+        const cloud = await apiRequest('/api/user/workspace');
+        state.dialogs = mergeRemoteDialogs(state.dialogs, cloud.dialogs);
+        state.reviews = Array.isArray(cloud.reviews) ? cloud.reviews : state.reviews;
+        state.complaints = Array.isArray(cloud.complaints) ? cloud.complaints : state.complaints;
+        if (activeRole === 'user' && userTab === 'chat' && !workspace.hidden) {
+          renderUser();
+          requestAnimationFrame(() => { const box = $('ksUserChatMessages'); if (box) box.scrollTop = box.scrollHeight; hydrateChatAttachments(portalBody); });
+        }
+      } else {
+        const cloud = await apiRequest('/api/admin/workspace');
+        state.dialogs = mergeRemoteDialogs(state.dialogs, cloud.dialogs);
+        state.rests = Array.isArray(cloud.rests) ? cloud.rests : state.rests;
+        state.reviews = Array.isArray(cloud.reviews) ? cloud.reviews : state.reviews;
+        state.adminWork = Object.assign({}, state.adminWork || {}, cloud.adminWork || {});
+        state.norms = Object.assign({}, state.norms || {}, cloud.norms || {});
+        if (activeRole === 'admin' && adminTab === 'dialogs' && !workspace.hidden) renderAdmin();
+      }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    } catch (error) {
+      if (error.message && !/авторизац|доступ/i.test(error.message)) notify('Не удалось обновить данные: ' + error.message);
+    }
   }
   async function syncRemoteWorkspace() {
     if (!serverUser || !remoteWorkspaceReady) return;
@@ -1803,7 +1851,7 @@
       <div class="ks-section-title" id="ksStaffCreateAnchor">СОЗДАТЬ АККАУНТ АДМИНИСТРАТОРА</div>
       <div class="ks-vld-form-grid">
         <div class="ks-field"><label for="ksNewStaffName">Тег администратора</label><input id="ksNewStaffName" maxlength="33" autocomplete="off" placeholder="#котик или #night_cat"></div>
-        <div class="ks-field"><label for="ksNewStaffPass">Пароль (минимум 4 символа)</label><input id="ksNewStaffPass" type="password" minlength="4" maxlength="100" autocomplete="new-password" placeholder="Создать пароль"></div>
+        <div class="ks-field"><label for="ksNewStaffPass">Пароль (минимум 10 символов)</label><input id="ksNewStaffPass" type="password" minlength="4" maxlength="100" autocomplete="new-password" placeholder="Создать пароль"></div>
         <div class="ks-field"><label for="ksNewStaffCategory">Категория администратора</label><select id="ksNewStaffCategory" required><option value="Общение">Общение</option><option value="Поддержка">Поддержка</option><option value="Универсал">Универсал</option></select></div>
       </div>
       <div class="ks-actions"><button class="ks-btn" type="button" data-ks-action="add-staff">Создать администратора</button></div>`;
@@ -2829,6 +2877,9 @@
     }
   });
   entryButtons();
+  setInterval(() => {
+    if (!document.hidden) void refreshRemoteWorkspace();
+  }, 12000);
   const routeParams = new URLSearchParams(location.search);
   const requestedWorkspace = routeParams.get('workspace') || routeParams.get('panel') || routeParams.get('cabinet');
   if (['panels','user','admin','owner'].includes(requestedWorkspace)) {
